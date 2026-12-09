@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased (A4, with A2: the OpenAI wire format moves to `openai_chat`)
+## 0.15.0 (**Breaking**; A4, with A2: the OpenAI wire format moves to `openai_chat`, OverMind#205, 2026-12-09; allocated by pm-assist)
 
 - **Breaking:** `detect_smuggled_tool_call` (was `overmind.gate`) and `normalise_for_echo` (was `overmind.providers`) now live in the new `overmind.openai_chat`, with `tool_result_message`, `call_signature`, `parse_arguments`, `request_payload` and `first_choice`.
 - **Breaking:** the module `overmind.ledger` is now `overmind.results_ledger`, so it is no longer confused with `gate.Ledger`. File paths and record format are unchanged.

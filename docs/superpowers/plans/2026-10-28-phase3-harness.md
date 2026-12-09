@@ -1,6 +1,7 @@
 # Phase 3: Harness and Plug-in API Plan
 
-> **Status: a plan, written 2026-10-28 against `origin/main` `3c14339`; nothing here is built.** CireSnave ruled
+> **Status: BUILT. P3.1-P3.5 and P3.7 are merged (CHANGELOG 0.14.18-0.14.34); P3.6 is in `task_executor.py`.
+> Written 2026-10-28 against `origin/main` `3c14339`; the text below is the plan as written.** CireSnave ruled
 > 2026-10-25 *"A3: Build the harness/plug-in API."* (relayed by the PM, who recorded it as overriding the earlier
 > "defer"). Spec: `ARCHITECTURE-LAYERS-SPEC.md` sections 1-3 and 9 Phase 3 (approved 2026-10-08, board 143).
 > Policy: `DESIGN-PROPOSAL.md` section 7.5 (CireSnave 2026-10-28). Every PR below is its own PR, red-first,

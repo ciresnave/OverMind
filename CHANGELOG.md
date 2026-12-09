@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.15.0 (**Breaking**; A4, with A2: the OpenAI wire format moves to `openai_chat`, OverMind#205, 2026-12-09; allocated by pm-assist)
+
+- **Breaking:** `detect_smuggled_tool_call` (was `overmind.gate`) and `normalise_for_echo` (was `overmind.providers`) now live in the new `overmind.openai_chat`, with `tool_result_message`, `call_signature`, `parse_arguments`, `request_payload` and `first_choice`.
+- **Breaking:** the module `overmind.ledger` is now `overmind.results_ledger`, so it is no longer confused with `gate.Ledger`. File paths and record format are unchanged.
+- `dispatch_mcp` clones through `lanework.run_argv` (was a near-copy of lanework's runner); `git` is now resolved with `shutil.which`.
+- `tests/test_import_direction.py`: the new edges. One, `providers -> openai_chat`, runs opposite to the layer table and is marked so.
+- NOT done: no `Handler.turn` interface; the loop still reads `ChatResult`; `mcp_tools.convert_tool` still builds tool schemas.
+
 ## 0.14.50 (A3 P3.6: the orchestrator reads back what loaded; probe-npm group, OverMind#203, 2026-12-09; allocated by pm-assist)
 
 - `task_executor.build_task_executor` compares the `LoadedManifest` with the `SessionConfig` it wrote (plug-ins, versions, order, tool names, services) before the pipeline starts; any difference raises, which `run_task` reports as an ERROR verdict. Tests: `tests/test_task_manifest.py`.

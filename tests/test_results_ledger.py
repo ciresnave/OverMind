@@ -14,10 +14,10 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from overmind import ledger                                             # noqa: E402
+from overmind import results_ledger                                             # noqa: E402
 
 
-def sample(**overrides) -> ledger.DispatchRecord:
+def sample(**overrides) -> results_ledger.DispatchRecord:
     base = dict(
         task_id="t1", repo="C:/x", task_type="cargo test", docs_only=False,
         provider="google", model="gemini-3.6-flash", verdict="PASS", steps=6,
@@ -25,7 +25,7 @@ def sample(**overrides) -> ledger.DispatchRecord:
         pr_url="https://github.com/x/y/pull/1", error=None,
     )
     base.update(overrides)
-    return ledger.DispatchRecord(**base)
+    return results_ledger.DispatchRecord(**base)
 
 
 class TestAppend(unittest.TestCase):
@@ -39,11 +39,11 @@ class TestAppend(unittest.TestCase):
 
     def test_append_creates_the_file_and_parent_dir(self):
         nested = self.tmp / "nested" / "ledger.jsonl"
-        ledger.append(sample(), path=nested)
+        results_ledger.append(sample(), path=nested)
         self.assertTrue(nested.exists())
 
     def test_one_record_is_one_json_line(self):
-        ledger.append(sample(), path=self.path)
+        results_ledger.append(sample(), path=self.path)
         lines = self.path.read_text(encoding="utf-8").splitlines()
         self.assertEqual(len(lines), 1)
         parsed = json.loads(lines[0])
@@ -53,7 +53,7 @@ class TestAppend(unittest.TestCase):
     def test_every_field_the_pm_asked_for_is_recorded(self):
         """PM's own list, verbatim: "task type, provider/model, verdict,
         tokens and wall time"."""
-        ledger.append(sample(), path=self.path)
+        results_ledger.append(sample(), path=self.path)
         parsed = json.loads(self.path.read_text(encoding="utf-8").splitlines()[0])
         for field in ("task_type", "provider", "model", "verdict", "tokens", "seconds"):
             self.assertIn(field, parsed)
@@ -62,9 +62,9 @@ class TestAppend(unittest.TestCase):
         """⚠️ THE WHOLE SAFETY PROPERTY. Three appends must leave three
         lines, each intact - never a whole-file rewrite that could lose an
         earlier record to a crash mid-write."""
-        ledger.append(sample(task_id="a"), path=self.path)
-        ledger.append(sample(task_id="b"), path=self.path)
-        ledger.append(sample(task_id="c"), path=self.path)
+        results_ledger.append(sample(task_id="a"), path=self.path)
+        results_ledger.append(sample(task_id="b"), path=self.path)
+        results_ledger.append(sample(task_id="c"), path=self.path)
         lines = self.path.read_text(encoding="utf-8").splitlines()
         self.assertEqual(len(lines), 3)
         ids = [json.loads(line)["task_id"] for line in lines]
@@ -74,7 +74,7 @@ class TestAppend(unittest.TestCase):
         """PM's own point: a CHECK_FAILED or ERROR run is exactly the data
         future cost-per-success routing needs, not just the PASS runs."""
         for verdict in ("PASS", "CHECK_FAILED", "NO_CHANGE", "INCOMPLETE", "ERROR"):
-            ledger.append(sample(task_id=verdict, verdict=verdict), path=self.path)
+            results_ledger.append(sample(task_id=verdict, verdict=verdict), path=self.path)
         lines = self.path.read_text(encoding="utf-8").splitlines()
         verdicts = {json.loads(line)["verdict"] for line in lines}
         self.assertEqual(verdicts, {"PASS", "CHECK_FAILED", "NO_CHANGE", "INCOMPLETE", "ERROR"})
@@ -87,7 +87,7 @@ class TestAppend(unittest.TestCase):
         blocker.write_text("x", encoding="utf-8")
         bad_path = blocker / "ledger.jsonl"  # blocker is a FILE, not a dir
         try:
-            ledger.append(sample(), path=bad_path)
+            results_ledger.append(sample(), path=bad_path)
         except Exception as exc:  # noqa: BLE001 - the property under test
             self.fail(f"append() must never raise; raised {exc!r}")
 
@@ -95,7 +95,7 @@ class TestAppend(unittest.TestCase):
         old = os.environ.get("OVERMIND_LEDGER_FILE")
         os.environ["OVERMIND_LEDGER_FILE"] = str(self.path)
         try:
-            self.assertEqual(ledger.default_path(), self.path)
+            self.assertEqual(results_ledger.default_path(), self.path)
         finally:
             if old is None:
                 del os.environ["OVERMIND_LEDGER_FILE"]
@@ -105,7 +105,7 @@ class TestAppend(unittest.TestCase):
     def test_default_path_falls_back_to_home_dir(self):
         old = os.environ.pop("OVERMIND_LEDGER_FILE", None)
         try:
-            path = ledger.default_path()
+            path = results_ledger.default_path()
             self.assertEqual(path.name, "dispatch_ledger.jsonl")
             self.assertEqual(path.parent.name, ".overmind")
         finally:

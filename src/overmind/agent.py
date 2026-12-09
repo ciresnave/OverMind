@@ -43,8 +43,10 @@ import json
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Mapping, Sequence, cast
 
-from .gate import GatedExecutor, Ledger, detect_smuggled_tool_call
-from .providers import ChatResult, ProviderClient, Usage, normalise_for_echo
+from .gate import GatedExecutor, Ledger
+from .openai_chat import (call_signature, detect_smuggled_tool_call, normalise_for_echo,
+                          tool_result_message)
+from .providers import ChatResult, ProviderClient, Usage
 
 if TYPE_CHECKING:
     from .fork import ForkConfig
@@ -110,42 +112,18 @@ class AgentRun:
         return self.ledger.was_executed(tool)
 
 
-def _call_signature(call: Mapping[str, Any]) -> tuple[str, dict[str, Any], tuple[str, str]]:
-    fn = call.get("function") or {}
-    name = fn.get("name") or ""
-    args = _parse_arguments(fn.get("arguments"))
-    return name, args, (name, json.dumps(args, sort_keys=True, default=str))
-
-
 def _turn_ends_run(calls: Sequence[Mapping[str, Any]],
                    signature: tuple[str, str] | None, count: int) -> bool:
     """Whether run_agent's repeat check will STOP a call in this turn. Mirrors
     its loop exactly and executes nothing."""
     for call in calls:
-        sig = _call_signature(call)[2]
+        sig = call_signature(call)[2]
         if sig != signature:
             signature, count = sig, 0
         if count >= 2:
             return True
         count += 1
     return False
-
-
-def _tool_result_message(call_id: str, name: str, content: str) -> dict[str, Any]:
-    return {"role": "tool", "tool_call_id": call_id or "call_1",
-            "name": name, "content": content}
-
-
-def _parse_arguments(raw: Any) -> dict[str, Any]:
-    if isinstance(raw, Mapping):
-        return dict(raw)
-    if isinstance(raw, str):
-        try:
-            parsed = json.loads(raw or "{}")
-            return parsed if isinstance(parsed, dict) else {}
-        except json.JSONDecodeError:
-            return {}
-    return {}
 
 
 #: ⚠️ ONE SENTENCE, ADDED BECAUSE OF A MEASUREMENT, NOT A HUNCH. With the plain
@@ -465,7 +443,7 @@ def run_agent(client: ProviderClient, executor: GatedExecutor,
         # run whose result nobody reads, so it is not started.
         ends_run = _turn_ends_run(calls, repeat_signature, repeat_count)
         for index, call in enumerate(calls):
-            name, args, signature = _call_signature(call)
+            name, args, signature = call_signature(call)
             if signature != repeat_signature:
                 repeat_signature, repeat_count = signature, 0
             count = repeat_count
@@ -473,7 +451,7 @@ def run_agent(client: ProviderClient, executor: GatedExecutor,
             if count >= 2:
                 # ⚠️ Told once and repeated anyway. Stop rather than spend.
                 repeated_twice = True
-                messages.append(_tool_result_message(
+                messages.append(tool_result_message(
                     call.get("id", ""), name,
                     "STOPPED: this identical call has already been made twice. "
                     "Nothing new will come of it."))
@@ -484,7 +462,7 @@ def run_agent(client: ProviderClient, executor: GatedExecutor,
                 # did not earn - and for a non-idempotent tool that is a second
                 # channel, a second message, a second merge.
                 repeat_count = count + 1
-                messages.append(_tool_result_message(
+                messages.append(tool_result_message(
                     call.get("id", ""), name,
                     f"ALREADY CALLED with these exact arguments. It was not run again. "
                     f"Its previous result was: {last_results.get(signature, '(unknown)')[:400]} "
@@ -496,7 +474,7 @@ def run_agent(client: ProviderClient, executor: GatedExecutor,
             # runs it through this same gate).
             actor = f"{result.provider}:{result.model}"
             if fork is not None and name == FORK_TOOL and ends_run:  # pyright: ignore[reportPossiblyUnbound]  (bound by the `fork is not None` import above)
-                messages.append(_tool_result_message(
+                messages.append(tool_result_message(
                     call.get("id", ""), name,
                     "NOT RUN: a call in this turn repeats one that was already "
                     "stopped, so the run ends now and the fork was not started."))
@@ -532,7 +510,7 @@ def run_agent(client: ProviderClient, executor: GatedExecutor,
                 outcome = executor.execute(name, args, actor=actor)
             content = outcome.as_tool_content()
             last_results[signature] = content
-            messages.append(_tool_result_message(call.get("id", ""), name, content))
+            messages.append(tool_result_message(call.get("id", ""), name, content))
 
         if repeated_twice:
             return finish(AgentRun(final_text=result.content, stop_reason=StopReason.NO_PROGRESS,

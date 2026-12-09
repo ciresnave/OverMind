@@ -14,9 +14,10 @@ import urllib.error
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
+from overmind.openai_chat import normalise_for_echo  # noqa: E402
 from overmind.providers import (  # noqa: E402
     DEFAULT_MAX_TOKENS, DEFAULT_TIMEOUT_S, PROVIDERS, NoUsableModel, Provider,
-    ProviderClient, RateLimited, Usage, canonical_model, normalise_for_echo,
+    ProviderClient, RateLimited, Usage, canonical_model,
     resolve_max_tokens, resolve_timeout, select_models,
 )
 

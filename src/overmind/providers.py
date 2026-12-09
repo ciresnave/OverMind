@@ -61,12 +61,12 @@ from dataclasses import dataclass, field
 from types import SimpleNamespace
 from typing import Any, Iterable, Mapping, Sequence
 
+from .openai_chat import first_choice, request_payload
 from .quota import QuotaBook, daily_limit_in, monthly_limit_in
 
 __all__ = [
     "Provider", "PROVIDERS", "ProviderClient", "ChatResult", "Usage", "ProviderError",
     "RateLimited", "NoUsableModel", "read_secret", "require_secret", "SecretNotSet",
-    "normalise_for_echo",
     "select_models", "RoutedClient", "resolve_max_tokens", "resolve_timeout",
 ]
 
@@ -420,20 +420,6 @@ def select_models(roster: Iterable[str], prefer: Sequence[str],
     return picked
 
 
-def normalise_for_echo(message: Mapping[str, Any]) -> dict[str, Any]:
-    """Make an assistant message safe to send back.
-
-    ⚠️ A tool-call message carries `content: null`. Four providers tolerate it;
-    Cloudflare rejects it with "oneOf at '/' not met … Type mismatch of
-    '/messages/0/content'", which names a schema path rather than the cause.
-    """
-    out: dict[str, Any] = {"role": message.get("role", "assistant"),
-                           "content": message.get("content") or ""}
-    if message.get("tool_calls"):
-        out["tool_calls"] = message["tool_calls"]
-    return out
-
-
 # --------------------------------------------------------------------------- #
 # The client
 # --------------------------------------------------------------------------- #
@@ -690,8 +676,6 @@ class ProviderClient:
         # against the quota). Raise the named error once, before the loop.
         self._token()
 
-        payload_messages = [normalise_for_echo(m) if m.get("role") == "assistant" else dict(m)
-                            for m in messages]
         attempts: list[tuple[str, str]] = []
         candidates = self.candidates()
         if not candidates and self.quota is not None:
@@ -726,14 +710,8 @@ class ProviderClient:
             effective_timeout = (timeout if timeout is not None
                                  else self.timeout if self.timeout is not None
                                  else resolve_timeout(self.provider, model))
-            payload: dict[str, Any] = {
-                "model": model,
-                "messages": payload_messages,
-                "temperature": temperature,
-                "max_tokens": effective_max_tokens,
-            }
-            if tools:
-                payload["tools"] = list(tools)
+            payload = request_payload(model, messages, tools=tools, temperature=temperature,
+                                      max_tokens=effective_max_tokens)
 
             for attempt in range(retries_on_429 + 1):
                 started = time.time()
@@ -777,16 +755,16 @@ class ProviderClient:
                     self._known_bad.add(model)
                     attempts.append((model, f"HTTP {exc.status}"))
                     break
-                choices = body.get("choices") or []
-                if not choices:
+                choice = first_choice(body)
+                if choice is None:
                     attempts.append((model, "no choices returned"))
                     break
                 return ChatResult(
-                    message=dict(choices[0].get("message") or {}),
+                    message=choice[0],
                     model=model, provider=self.provider.key,
                     latency_s=time.time() - started,
                     usage=Usage.from_response(body),
-                    finish_reason=choices[0].get("finish_reason"),
+                    finish_reason=choice[1],
                     raw=body,
                     max_tokens=effective_max_tokens,
                 )

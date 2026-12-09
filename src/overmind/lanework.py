@@ -370,16 +370,16 @@ class WorkspaceConfined:
 # Processes
 # --------------------------------------------------------------------------- #
 
-def _run(argv: Sequence[str], cwd: pathlib.Path, timeout: float = 120,
-         env: Mapping[str, str] | None = None) -> subprocess.CompletedProcess:
+def run_argv(argv: Sequence[str], cwd: pathlib.Path | None = None, timeout: float = 120,
+             env: Mapping[str, str] | None = None) -> subprocess.CompletedProcess:
     exe = shutil.which(argv[0]) or argv[0]
     return subprocess.run(  # noqa: S603 - argv list, shell=False
-        [exe, *argv[1:]], cwd=str(cwd), capture_output=True, timeout=timeout,
+        [exe, *argv[1:]], cwd=str(cwd) if cwd else None, capture_output=True, timeout=timeout,
         shell=False, check=False, env=dict(env) if env is not None else None)
 
 
 def _git(cwd: pathlib.Path, *args: str, timeout: float = 120) -> str:
-    proc = _run(["git", *args], cwd, timeout)
+    proc = run_argv(["git", *args], cwd, timeout)
     if proc.returncode != 0:
         raise RuntimeError(f"git {args[0]} failed ({proc.returncode}): "
                            f"{proc.stderr.decode('utf-8', 'replace').strip()[:300]}")
@@ -418,7 +418,7 @@ class Workspace:
     def _run(self, argv: Sequence[str], cwd: pathlib.Path, timeout: float = 120,
              env: Mapping[str, str] | None = None) -> subprocess.CompletedProcess:
         if self.prims is None:
-            return _run(argv, cwd, timeout, env)
+            return run_argv(argv, cwd, timeout, env)
         exe = shutil.which(argv[0]) or argv[0]
         done = self.prims.run_process([exe, *argv[1:]], cwd=str(cwd), timeout=timeout,
                                       env=dict(os.environ) if env is None else dict(env))
@@ -661,7 +661,7 @@ def gh_pr_create(root: pathlib.Path, branch: str, base: str, title: str, body: s
             "--title", title, "--body", body]
     if draft:
         argv.append("--draft")
-    proc = _run(argv, root, 120)
+    proc = run_argv(argv, root, 120)
     if proc.returncode != 0:
         raise RuntimeError(f"gh pr create failed: {proc.stderr.decode('utf-8', 'replace')[:300]}")
     return proc.stdout.decode("utf-8", "replace").strip().splitlines()[-1]

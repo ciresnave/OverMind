@@ -83,18 +83,20 @@ class TestExtractor(unittest.TestCase):
 ALLOWED: frozenset[tuple[str, str]] = frozenset({
     ("agent", "fork"),          # agent.py:50 (TYPE_CHECKING), :280 (lazy, inside run_agent)
     ("agent", "gate"),          # agent.py:46
+    ("agent", "openai_chat"),   # the loop -> handler (A4)
     ("agent", "providers"),     # agent.py:47
     ("dispatch", "agent"),      # dispatch.py:37
     ("dispatch", "gate"),       # dispatch.py:38
     ("dispatch", "dispatch_mcp"),   # lazy, inside parse_request / _handle_request
-    ("dispatch", "ledger"),         # lazy, the audit line
+    ("dispatch", "results_ledger"), # lazy, the audit line
     ("synapse_source", "dispatch"),  # A3 R4: the identity regex and DispatchService (the source feeds the service)
     ("dispatch_mcp", "lanework"),    # dispatch_mcp.py:57
-    ("dispatch_mcp", "ledger"),      # dispatch_mcp.py:56 (`from . import ledger`)
+    ("dispatch_mcp", "results_ledger"),  # `from . import results_ledger`
     ("dispatch_mcp", "quota"),       # dispatch_mcp.py:58
     ("dispatch_mcp", "repo_probe"),  # dispatch_mcp.py:59
     ("fork", "agent"),          # fork.py:23 (with agent->fork: today's one cycle)
     ("fork", "gate"),           # fork.py:24
+    ("fork", "openai_chat"),    # tool_result_message, once private to agent (A4)
     ("fork", "providers"),      # fork.py:26
     ("default_registry", "fork"),         # the default registry: the one flat module that names every plug-in
     ("default_registry", "fork_plugin"),
@@ -127,13 +129,16 @@ ALLOWED: frozenset[tuple[str, str]] = frozenset({
     ("lanework", "providers"),  # lanework.py:69
     ("lanework", "quota"),      # lanework.py:70
     ("providers", "quota"),     # providers.py:61
+    # model client -> handler is the REVERSE of spec §1: ProviderClient.chat still builds the
+    # request itself. Goes when the loop talks to a Handler.turn.
+    ("providers", "openai_chat"),
 })
 
 # The modules this test knows. A new module must be added here AND its edges
 # reviewed into ALLOWED; otherwise the control below fails, naming it.
 MODULES: frozenset[str] = frozenset({
     "agent", "dispatch", "dispatch_mcp", "fork", "gate", "lanework",
-    "ledger", "mcp_tools", "outcome", "providers", "quota", "repo_probe", "workspace_plugin",
+    "results_ledger", "mcp_tools", "openai_chat", "outcome", "providers", "quota", "repo_probe", "workspace_plugin",
     "fork_plugin", "mcp_plugin", "synapse_source", "default_registry", "task_executor", "check_policy_plugin", "sandbox_check",
     # the harness subpackage (plan P3.1): "pkg/mod" names, scanned below
     "harness/__init__", "harness/config", "harness/manifest",

@@ -298,8 +298,8 @@ class DispatchService:
             if self._audit is not None:
                 self._audit(event)
                 return True
-            from . import ledger
-            return ledger.append_audit(event)
+            from . import results_ledger
+            return results_ledger.append_audit(event)
         except Exception:  # noqa: BLE001 - an audit that fails is a request that does not run
             return False
 

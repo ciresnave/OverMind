@@ -53,8 +53,8 @@ import uuid
 from dataclasses import dataclass, field
 from typing import Sequence
 
-from . import ledger
-from .lanework import LaneResult, Task, build_client, gh_pr_create, run_task
+from . import results_ledger
+from .lanework import LaneResult, Task, build_client, gh_pr_create, run_argv, run_task
 from .quota import QuotaBook, default_path
 from .repo_probe import RepoProbe
 
@@ -91,10 +91,9 @@ def fetch_requirements_text(url: str, *, opener=None,
     return text
 
 
-def _run(argv: Sequence[str], cwd: pathlib.Path | None = None,
-         timeout: float = 300) -> subprocess.CompletedProcess:
-    return subprocess.run(list(argv), cwd=str(cwd) if cwd else None,
-                          capture_output=True, timeout=timeout, shell=False, check=False)
+def _clone_runner(argv: Sequence[str]) -> subprocess.CompletedProcess:
+    """lanework's runner with a longer limit: a clone is slower than a worktree command."""
+    return run_argv(argv, timeout=300)
 
 
 def clone_argv(repo_spec: str, clone_dir: pathlib.Path) -> list[str]:
@@ -112,7 +111,7 @@ def clone_argv(repo_spec: str, clone_dir: pathlib.Path) -> list[str]:
     return ["git", "clone", "--quiet", "--", repo_spec, str(clone_dir)]
 
 
-def prepare_clone(repo_spec: str, scratch: pathlib.Path, *, runner=_run) -> pathlib.Path:
+def prepare_clone(repo_spec: str, scratch: pathlib.Path, *, runner=_clone_runner) -> pathlib.Path:
     """A fresh, throwaway clone of `repo_spec` (a local path or a URL) under
     `scratch`. ⚠️ NEVER the caller's own path, whatever `repo_spec` names -
     see the module docstring. No repo-scope check runs here or anywhere else
@@ -316,12 +315,12 @@ def pr_creator_for(request: DispatchRequest):
 
 
 def dispatch_record_from(task: Task, request: DispatchRequest,
-                         result: LaneResult) -> ledger.DispatchRecord:
+                         result: LaneResult) -> results_ledger.DispatchRecord:
     """What `dispatch` appends to the durable ledger - pulled out as its own
     pure, directly-testable function (same reason as `pr_creator_for`): the
     CONTENT logic is testable with fake `Task`/`DispatchRequest`/
     `LaneResult` objects, without needing a full `dispatch()` run."""
-    return ledger.DispatchRecord(
+    return results_ledger.DispatchRecord(
         task_id=task.id, repo=request.repo, task_type=task.check_name or "unknown",
         docs_only=request.docs_only, provider=result.provider, model=result.model,
         verdict=result.verdict, steps=result.steps, tokens=result.tokens,
@@ -345,9 +344,9 @@ def dispatch(request: DispatchRequest, *, publish: bool = True,
         # ⚠️ EVERY DISPATCH IS RECORDED, whatever the verdict - a
         # CHECK_FAILED or ERROR run is exactly the data future cost-per-
         # success routing needs, not just the PASS runs. Best-effort:
-        # ledger.append never raises, so a logging failure can't take down
+        # results_ledger.append never raises, so a logging failure can't take down
         # the result this function is about to return.
-        ledger.append(dispatch_record_from(task, request, result))
+        results_ledger.append(dispatch_record_from(task, request, result))
         return {
             "verdict": result.verdict,
             "provider": result.provider,

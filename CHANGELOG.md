@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased (A3 P3.6: the orchestrator reads back what loaded; probe-npm group; number allocated at gate)
+## 0.14.50 (A3 P3.6: the orchestrator reads back what loaded; probe-npm group, OverMind#203, 2026-12-09; allocated by pm-assist)
 
 - `task_executor.build_task_executor` compares the `LoadedManifest` with the `SessionConfig` it wrote (plug-ins, versions, order, tool names, services) before the pipeline starts; any difference raises, which `run_task` reports as an ERROR verdict. Tests: `tests/test_task_manifest.py`.
 - `/probe` lockfile: the dependabot `probe-npm` group of 9 updates (#202).

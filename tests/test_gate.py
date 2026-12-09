@@ -15,10 +15,11 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
+from overmind.openai_chat import detect_smuggled_tool_call  # noqa: E402
 from overmind.gate import (  # noqa: E402
     AllowSenders, Decision, ForbidTools, Gate, GateDenied, GatedExecutor, Ledger,
     NoSelfMerge, Policy, RequirePrecondition, StaticFacts, ToolCall,
-    DenyUnlessDeclared, detect_smuggled_tool_call,
+    DenyUnlessDeclared,
 )
 
 

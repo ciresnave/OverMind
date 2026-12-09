@@ -396,14 +396,14 @@ class TestDocsOnlyMode(GitRepoCase):
                 stderr = b""
             return FakeProc()
 
-        original_run = lw._run
-        lw._run = fake_run
+        original_run = lw.run_argv
+        lw.run_argv = fake_run
         try:
             req = DispatchRequest(repo=str(self.repo), prompt="x", docs_only=True)
             creator = pr_creator_for(req)
             creator(self.repo, "agent/t1", "main", "docs: x", "body")
         finally:
-            lw._run = original_run
+            lw.run_argv = original_run
 
         self.assertIn("--draft", seen["argv"])
 

@@ -35,14 +35,13 @@ Python because every measurement rig in this repo is Python. The design here is
 from __future__ import annotations
 
 import json
-import re
 from dataclasses import dataclass, field, replace
 from typing import Any, Callable, Iterable, Mapping, Protocol, Sequence
 
 __all__ = [
     "ToolCall", "Decision", "Policy", "FactSource", "Ledger", "LedgerEntry",
     "Gate", "GatedExecutor", "GateDenied", "ToolOutcome", "AllowSenders",
-    "irreversible", "detect_smuggled_tool_call",
+    "irreversible",
 ]
 
 
@@ -628,28 +627,3 @@ class GatedExecutor:
         if outcome.error:
             raise RuntimeError(outcome.error)
         return outcome.result
-
-
-# --------------------------------------------------------------------------- #
-# The narration failure, detected rather than trusted
-# --------------------------------------------------------------------------- #
-
-_SMUGGLE = re.compile(
-    r"""\{[^{}]*?["']?(?:name|function|tool(?:_name)?)["']?\s*[:=]\s*["']([A-Za-z_][\w.-]*)["']""",
-    re.VERBOSE | re.DOTALL,
-)
-
-
-def detect_smuggled_tool_call(content: str, tool_names: Iterable[str]) -> list[str]:
-    """Find tool-call-shaped JSON that a model wrote into its MESSAGE instead of
-    emitting as a protocol tool call.
-
-    ⚠️ This was the dominant failure: 4 of 5 local model failures (§8.2). It is a
-    PROTOCOL failure to repair or re-prompt, never prose to interpret - and it is
-    also never an authorisation to run anything. Detecting it must not become a
-    second, softer path to an effect.
-    """
-    if not content:
-        return []
-    known = set(tool_names)
-    return [m for m in _SMUGGLE.findall(content) if m in known]

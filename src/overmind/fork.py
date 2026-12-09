@@ -20,7 +20,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Mapping, Sequence
 
-from .agent import AgentRun, StopReason, _tool_result_message, run_agent
+from .agent import AgentRun, StopReason, run_agent
+from .openai_chat import tool_result_message
 from .gate import (FactSource, ForbidTools, Gate, GatedExecutor, Ledger, LedgerFacts,
                    Policy, ToolOutcome)
 from .providers import Usage
@@ -339,11 +340,11 @@ def run_child(client: Any, executor: GatedExecutor, child_ledger: Ledger,
     the ledger that executor writes, so a loop that dies still reports it.
     """
     seed = [dict(m) for m in history]
-    seed.append(_tool_result_message(fork_call_id, FORK_TOOL,
+    seed.append(tool_result_message(fork_call_id, FORK_TOOL,
                                      f"Forked as {fork_id}. You are now the fork; "
                                      f"your instructions follow."))
     for call_id, name in pending:
-        seed.append(_tool_result_message(call_id, name, NOT_RUN))
+        seed.append(tool_result_message(call_id, name, NOT_RUN))
 
     try:
         run = run_agent(client, executor, tools, f"{task}\n\n{FORK_BRIEF_TAIL}",

@@ -171,11 +171,11 @@ class TestTheServiceActsOnlyForAnAuthenticatedAllowlistedSender(Rig):
         self.assertIn("audit", r.refusal)
 
     def test_the_default_audit_reports_a_failed_write(self):
-        from overmind import ledger
+        from overmind import results_ledger
         blocker = pathlib.Path(self.tmp_dir) / "blocker"
         blocker.write_text("a file, so nothing can be created under it")
-        self.assertFalse(ledger.append_audit({"kind": "x"}, path=blocker / "a.jsonl"))
-        self.assertTrue(ledger.append_audit({"kind": "x"}, path=pathlib.Path(self.tmp_dir) / "a.jsonl"))
+        self.assertFalse(results_ledger.append_audit({"kind": "x"}, path=blocker / "a.jsonl"))
+        self.assertTrue(results_ledger.append_audit({"kind": "x"}, path=pathlib.Path(self.tmp_dir) / "a.jsonl"))
 
     def test_a_sender_not_on_the_allowlist_runs_nothing(self):
         r = self.handle(text(), auth="mallory@evil")

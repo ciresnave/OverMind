@@ -595,22 +595,22 @@ class TestGhPrCreateDraft(unittest.TestCase):
 
     def test_draft_false_by_default_omits_the_flag(self):
         seen = {}
-        original = lw._run
-        lw._run = self._fake_run(seen)
+        original = lw.run_argv
+        lw.run_argv = self._fake_run(seen)
         try:
             lw.gh_pr_create(pathlib.Path("."), "b", "main", "t", "body")
         finally:
-            lw._run = original
+            lw.run_argv = original
         self.assertNotIn("--draft", seen["argv"])
 
     def test_draft_true_adds_the_flag(self):
         seen = {}
-        original = lw._run
-        lw._run = self._fake_run(seen)
+        original = lw.run_argv
+        lw.run_argv = self._fake_run(seen)
         try:
             lw.gh_pr_create(pathlib.Path("."), "b", "main", "t", "body", draft=True)
         finally:
-            lw._run = original
+            lw.run_argv = original
         self.assertIn("--draft", seen["argv"])
 
 

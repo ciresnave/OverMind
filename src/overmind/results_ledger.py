@@ -91,7 +91,7 @@ def append_audit(event: dict[str, Any], path: pathlib.Path | None = None) -> boo
             f.write(json.dumps({"at": time.time(), **event}, sort_keys=True) + "\n")
         return True
     except (OSError, RuntimeError) as exc:
-        print(f"overmind.ledger: could not append to {path if path else 'the audit file'}: {exc}")
+        print(f"overmind.results_ledger: could not append to {path if path else 'the audit file'}: {exc}")
         return False
 
 
@@ -110,4 +110,4 @@ def append(record: DispatchRecord, path: pathlib.Path | None = None) -> None:
         with open(path, "a", encoding="utf-8") as f:
             f.write(json.dumps(asdict(record), sort_keys=True) + "\n")
     except OSError as exc:
-        print(f"overmind.ledger: could not append to {path}: {exc}")
+        print(f"overmind.results_ledger: could not append to {path}: {exc}")

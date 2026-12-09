@@ -24,6 +24,7 @@ from .default_registry import REGISTRY
 from .dispatch_mcp import DOCS_ONLY_CHECK
 from .harness.config import SessionConfig
 from .harness.gate_plugin import GatePlugin
+from .harness.manifest import compare
 from .harness.pipeline import load_pipeline
 from .harness.pipeline_executor import PipelineExecutor
 from .harness.plugin_api import Refuse
@@ -74,6 +75,18 @@ def build_task_executor(root: pathlib.Path, task: Task, tracked: Collection[str]
         "workspace": {"repo": task.repo, "base": task.base},
     })
     pipeline = load_pipeline(config, REGISTRY)
+    # Plan P3.6: read back what loaded BEFORE any hook runs or any turn starts.
+    # `compare` covers plug-in names, versions and order; the tool and service names
+    # are what this function asked for. No source hashes are pinned: in this one
+    # process the orchestrator would hash the same files it just imported.
+    loaded = pipeline.manifest()
+    diffs = compare(config, loaded)
+    if sorted(loaded.tools) != sorted(TOOL_NAMES):
+        diffs.append(f"tools: expected {sorted(TOOL_NAMES)}, loaded {sorted(loaded.tools)}")
+    if loaded.services:                     # this config opens none
+        diffs.append(f"services: expected none, loaded {list(loaded.services)}")
+    if diffs:
+        raise RuntimeError("what loaded does not match the config: " + "; ".join(diffs))
     started = pipeline.start()
     if isinstance(started, Refuse):
         raise RuntimeError(f"the task pipeline refused to start: {started.reason}")

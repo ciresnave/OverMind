@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.14.50 (A3 P3.6: the orchestrator reads back what loaded; probe-npm group, OverMind#203, 2026-12-09; allocated by pm-assist)
+
+- `task_executor.build_task_executor` compares the `LoadedManifest` with the `SessionConfig` it wrote (plug-ins, versions, order, tool names, services) before the pipeline starts; any difference raises, which `run_task` reports as an ERROR verdict. Tests: `tests/test_task_manifest.py`.
+- `/probe` lockfile: the dependabot `probe-npm` group of 9 updates (#202).
+- NOT done: no source-hash pins; `run_task` still runs the pipeline in its own process (it does not use `harness.session.spawn`).
+
 ## 0.14.49 (CI only: coderipper portfolio pin 467fd259 and the SUP-016 licence gate beside spdx_gate.py, OverMind#201, 2026-11-26; allocated by pm-assist)
 
 - CI only; no code change; not breaking.

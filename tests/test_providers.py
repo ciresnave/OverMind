@@ -20,9 +20,15 @@ from overmind.providers import (  # noqa: E402
     ProviderClient, RateLimited, Usage, canonical_model,
     resolve_max_tokens, resolve_timeout, select_models,
 )
+from overmind.openai_chat import Limits, OpenAIChatHandler  # noqa: E402
 
 
 _TOKEN_PATCH = None
+
+
+def chat(client, messages, **limits):
+    """One handler turn over a model client."""
+    return OpenAIChatHandler(client).turn(messages, limits=Limits(**limits))
 
 
 def setUpModule():
@@ -101,7 +107,7 @@ class TestEchoNormalisation(unittest.TestCase):
                         strict_message_schema=True)
         t = FakeTransport({"m1": chat_body("done")})
         client = ProviderClient(prov, opener=t)
-        client.chat([{"role": "user", "content": "hi"},
+        chat(client, [{"role": "user", "content": "hi"},
                      {"role": "assistant", "content": None,
                       "tool_calls": [{"id": "1", "function": {"name": "f", "arguments": "{}"}}]},
                      {"role": "tool", "tool_call_id": "1", "name": "f", "content": "r"}])
@@ -189,7 +195,7 @@ class TestModelKeyCanonicalization(unittest.TestCase):
                           "gemini-3.1-flash-lite": chat_body("ok")})
         client = ProviderClient(prov, opener=t)
         self.assertEqual(client.roster(), ["gemini-3.1-flash-lite"])
-        self.assertEqual(client.chat([{"role": "user", "content": "hi"}]).content, "ok")
+        self.assertEqual(chat(client, [{"role": "user", "content": "hi"}]).content, "ok")
 
     def test_a_prefixed_pin_matches_the_roster_derived_key(self):
         """A caller who pins the roster's own spelling still lands on one key."""
@@ -238,7 +244,7 @@ class TestMaxTokensResolution(unittest.TestCase):
                         fallback_models=("thinker",), models_path=None,
                         model_max_tokens={"thinker": 32000}, default_max_tokens=16384)
         t = FakeTransport({"thinker": chat_body("ok")})
-        ProviderClient(prov, opener=t).chat([{"role": "user", "content": "hi"}])
+        chat(ProviderClient(prov, opener=t), [{"role": "user", "content": "hi"}])
         self.assertEqual(t.calls[0]["payload"]["max_tokens"], 32000)
 
     def test_the_default_applies_when_the_model_has_no_entry(self):
@@ -246,7 +252,7 @@ class TestMaxTokensResolution(unittest.TestCase):
                         fallback_models=("plain",), models_path=None,
                         default_max_tokens=16384)
         t = FakeTransport({"plain": chat_body("ok")})
-        ProviderClient(prov, opener=t).chat([{"role": "user", "content": "hi"}])
+        chat(ProviderClient(prov, opener=t), [{"role": "user", "content": "hi"}])
         self.assertEqual(t.calls[0]["payload"]["max_tokens"], 16384)
 
     def test_an_explicit_chat_call_override_still_wins(self):
@@ -254,7 +260,7 @@ class TestMaxTokensResolution(unittest.TestCase):
                         fallback_models=("plain",), models_path=None,
                         default_max_tokens=16384)
         t = FakeTransport({"plain": chat_body("ok")})
-        ProviderClient(prov, opener=t).chat([{"role": "user", "content": "hi"}],
+        chat(ProviderClient(prov, opener=t), [{"role": "user", "content": "hi"}],
                                             max_tokens=999)
         self.assertEqual(t.calls[0]["payload"]["max_tokens"], 999)
 
@@ -268,18 +274,18 @@ class TestMaxTokensResolution(unittest.TestCase):
                         fallback_models=("plain",), models_path=None,
                         model_max_tokens={"plain": 32000}, default_max_tokens=16384)
         t = FakeTransport({"plain": chat_body("ok")})
-        ProviderClient(prov, opener=t, max_tokens=777).chat(
+        chat(ProviderClient(prov, opener=t, max_tokens=777), 
             [{"role": "user", "content": "hi"}])
         self.assertEqual(t.calls[0]["payload"]["max_tokens"], 777)
 
     def test_the_result_records_the_value_it_actually_used(self):
         """PM ask, 2026-09-19: "record the value used in the ledger" -
-        `ChatResult.max_tokens` is the first link in that chain."""
+        `Turn.max_tokens` is the first link in that chain."""
         prov = Provider(key="p", base_url="http://x", secret_name="NOPE",
                         fallback_models=("thinker",), models_path=None,
                         model_max_tokens={"thinker": 32000})
         t = FakeTransport({"thinker": chat_body("ok")})
-        result = ProviderClient(prov, opener=t).chat([{"role": "user", "content": "hi"}])
+        result = chat(ProviderClient(prov, opener=t), [{"role": "user", "content": "hi"}])
         self.assertEqual(result.max_tokens, 32000)
 
     def test_a_real_provider_entry_has_the_new_default(self):
@@ -327,7 +333,7 @@ class TestTimeoutResolution(unittest.TestCase):
                         fallback_models=("thinker",), models_path=None,
                         model_timeout_s={"thinker": 600.0}, default_timeout_s=180.0)
         t = FakeTransport({"thinker": chat_body("ok")})
-        ProviderClient(prov, opener=t).chat([{"role": "user", "content": "hi"}])
+        chat(ProviderClient(prov, opener=t), [{"role": "user", "content": "hi"}])
         self.assertEqual(t.calls[0]["timeout"], 600.0)
 
     def test_the_default_applies_when_the_model_has_no_entry(self):
@@ -335,7 +341,7 @@ class TestTimeoutResolution(unittest.TestCase):
                         fallback_models=("plain",), models_path=None,
                         default_timeout_s=180.0)
         t = FakeTransport({"plain": chat_body("ok")})
-        ProviderClient(prov, opener=t).chat([{"role": "user", "content": "hi"}])
+        chat(ProviderClient(prov, opener=t), [{"role": "user", "content": "hi"}])
         self.assertEqual(t.calls[0]["timeout"], 180.0)
 
     def test_an_explicit_chat_call_override_still_wins(self):
@@ -343,7 +349,7 @@ class TestTimeoutResolution(unittest.TestCase):
                         fallback_models=("plain",), models_path=None,
                         default_timeout_s=180.0)
         t = FakeTransport({"plain": chat_body("ok")})
-        ProviderClient(prov, opener=t).chat([{"role": "user", "content": "hi"}],
+        chat(ProviderClient(prov, opener=t), [{"role": "user", "content": "hi"}],
                                             timeout=999.0)
         self.assertEqual(t.calls[0]["timeout"], 999.0)
 
@@ -352,7 +358,7 @@ class TestTimeoutResolution(unittest.TestCase):
                         fallback_models=("plain",), models_path=None,
                         model_timeout_s={"plain": 600.0}, default_timeout_s=180.0)
         t = FakeTransport({"plain": chat_body("ok")})
-        ProviderClient(prov, opener=t, timeout=77.0).chat(
+        chat(ProviderClient(prov, opener=t, timeout=77.0), 
             [{"role": "user", "content": "hi"}])
         self.assertEqual(t.calls[0]["timeout"], 77.0)
 
@@ -375,14 +381,14 @@ class TestFailover(unittest.TestCase):
     def test_404_falls_through_to_the_next_model(self):
         t = FakeTransport({"good": chat_body("ok")})     # bad1/bad2 raise 404
         client = ProviderClient(self.prov, opener=t)
-        result = client.chat([{"role": "user", "content": "hi"}])
+        result = chat(client, [{"role": "user", "content": "hi"}])
         self.assertEqual(result.model, "good")
         self.assertEqual(result.content, "ok")
 
     def test_429_is_retried_then_falls_through(self):
         t = FakeTransport({"bad1": http_error(429, "slow down"), "good": chat_body("ok")})
         client = ProviderClient(self.prov, opener=t)
-        result = client.chat([{"role": "user", "content": "hi"}], retries_on_429=0)
+        result = chat(client, [{"role": "user", "content": "hi"}], retries_on_429=0)
         self.assertEqual(result.model, "good")
 
     def test_all_models_failing_reports_each_reason(self):
@@ -391,7 +397,7 @@ class TestFailover(unittest.TestCase):
         t = FakeTransport({})
         client = ProviderClient(self.prov, opener=t)
         with self.assertRaises(NoUsableModel) as ctx:
-            client.chat([{"role": "user", "content": "hi"}])
+            chat(client, [{"role": "user", "content": "hi"}])
         self.assertEqual(len(ctx.exception.attempts), 3)
         self.assertIn("HTTP 404", str(ctx.exception))
 
@@ -404,7 +410,7 @@ class TestFailover(unittest.TestCase):
         t = FakeTransport({"bad1": TimeoutError("The read operation timed out"),
                            "good": chat_body("ok")})           # bad2 raises 404
         client = ProviderClient(self.prov, opener=t)
-        result = client.chat([{"role": "user", "content": "hi"}])
+        result = chat(client, [{"role": "user", "content": "hi"}])
         self.assertEqual(result.model, "good")
         self.assertNotIn("bad1", client._known_bad, "a slow minute is not a verdict")
         self.assertIn("bad2", client._known_bad, "control: a 404 still blacklists")
@@ -412,21 +418,21 @@ class TestFailover(unittest.TestCase):
     def test_a_dropped_connection_fails_over_too(self):
         t = FakeTransport({"bad1": ConnectionResetError("reset by peer"),
                            "good": chat_body("ok")})
-        result = ProviderClient(self.prov, opener=t).chat([{"role": "user", "content": "hi"}])
+        result = chat(ProviderClient(self.prov, opener=t), [{"role": "user", "content": "hi"}])
         self.assertEqual(result.model, "good")
 
     def test_every_model_timing_out_says_so(self):
         """'all timed out' and 'entitled to none' need different responses."""
         t = FakeTransport({m: TimeoutError("slow") for m in ("bad1", "bad2", "good")})
         with self.assertRaises(NoUsableModel) as ctx:
-            ProviderClient(self.prov, opener=t).chat([{"role": "user", "content": "hi"}])
+            chat(ProviderClient(self.prov, opener=t), [{"role": "user", "content": "hi"}])
         self.assertEqual([r for _, r in ctx.exception.attempts], ["timed out"] * 3)
 
     def test_a_pinned_model_is_not_failed_over(self):
         t = FakeTransport({})
         client = ProviderClient(self.prov, opener=t, model="pinned")
         with self.assertRaises(NoUsableModel) as ctx:
-            client.chat([{"role": "user", "content": "hi"}])
+            chat(client, [{"role": "user", "content": "hi"}])
         self.assertEqual([m for m, _ in ctx.exception.attempts], ["pinned"])
 
 
@@ -437,7 +443,7 @@ class TestTransportDetails(unittest.TestCase):
         prov = Provider(key="p", base_url="http://x", secret_name="NOPE",
                         fallback_models=("m",), models_path=None)
         t = FakeTransport({"m": chat_body()})
-        ProviderClient(prov, opener=t).chat([{"role": "user", "content": "hi"}])
+        chat(ProviderClient(prov, opener=t), [{"role": "user", "content": "hi"}])
         self.assertIn("OverMind", t.calls[-1]["headers"]["User-Agent"])
 
     def test_extra_headers_are_sent(self):
@@ -445,7 +451,7 @@ class TestTransportDetails(unittest.TestCase):
                         fallback_models=("m",), models_path=None,
                         extra_headers={"X-Title": "OverMind"})
         t = FakeTransport({"m": chat_body()})
-        ProviderClient(prov, opener=t).chat([{"role": "user", "content": "hi"}])
+        chat(ProviderClient(prov, opener=t), [{"role": "user", "content": "hi"}])
         self.assertEqual(t.calls[-1]["headers"]["X-Title"], "OverMind")
 
     def test_roster_405_falls_back_to_declared_models(self):
@@ -459,7 +465,7 @@ class TestTransportDetails(unittest.TestCase):
         prov = Provider(key="p", base_url="http://x", secret_name="NOPE",
                         fallback_models=("m",), models_path="/models")
         t = FakeTransport({"m": chat_body("ok")})       # /models raises 404
-        result = ProviderClient(prov, opener=t).chat([{"role": "user", "content": "hi"}])
+        result = chat(ProviderClient(prov, opener=t), [{"role": "user", "content": "hi"}])
         self.assertEqual(result.content, "ok")
 
 
@@ -472,7 +478,7 @@ class TestAccountScopedBase(unittest.TestCase):
                         fallback_models=("m",), models_path=None)
         client = ProviderClient(prov, opener=FakeTransport({"m": chat_body()}))
         with self.assertRaises(Exception) as ctx:
-            client.chat([{"role": "user", "content": "hi"}])
+            chat(client, [{"role": "user", "content": "hi"}])
         self.assertIn("account id", str(ctx.exception).lower())
 
 
@@ -491,7 +497,7 @@ class TestUsageAccounting(unittest.TestCase):
 
     def test_usage_is_read_from_the_response(self):
         t = FakeTransport({"m": self.body_with_usage()})
-        result = ProviderClient(self.prov, opener=t).chat([{"role": "user", "content": "hi"}])
+        result = chat(ProviderClient(self.prov, opener=t), [{"role": "user", "content": "hi"}])
         self.assertTrue(result.usage.reported)
         self.assertEqual(result.usage.total_tokens, 120)
         self.assertEqual(result.usage.prompt_tokens, 100)
@@ -500,7 +506,7 @@ class TestUsageAccounting(unittest.TestCase):
         """⚠️ Zero is a number; 'it did not say' is not. Recording silence as
         zero would make a quiet provider look free."""
         t = FakeTransport({"m": chat_body("hi")})
-        result = ProviderClient(self.prov, opener=t).chat([{"role": "user", "content": "hi"}])
+        result = chat(ProviderClient(self.prov, opener=t), [{"role": "user", "content": "hi"}])
         self.assertFalse(result.usage.reported)
         self.assertIn("INCOMPLETE", str(result.usage))
 
@@ -508,7 +514,7 @@ class TestUsageAccounting(unittest.TestCase):
         b = chat_body("hi")
         b["usage"] = {"prompt_tokens": 7, "completion_tokens": 3}
         t = FakeTransport({"m": b})
-        result = ProviderClient(self.prov, opener=t).chat([{"role": "user", "content": "hi"}])
+        result = chat(ProviderClient(self.prov, opener=t), [{"role": "user", "content": "hi"}])
         self.assertEqual(result.usage.total_tokens, 10)
 
     def test_a_sum_containing_an_unreported_call_is_marked_incomplete(self):
@@ -561,7 +567,7 @@ class TestTruncationIsDistinguishable(unittest.TestCase):
         b = chat_body("")
         b["choices"][0]["finish_reason"] = reason
         t = FakeTransport({"m": b})
-        return ProviderClient(self.prov, opener=t).chat([{"role": "user", "content": "hi"}])
+        return chat(ProviderClient(self.prov, opener=t), [{"role": "user", "content": "hi"}])
 
     def test_length_is_truncation(self):
         self.assertTrue(self.result_with("length").truncated)

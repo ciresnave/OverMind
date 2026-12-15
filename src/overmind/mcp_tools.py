@@ -10,8 +10,9 @@ it to somewhere a model can write to would lose exactly that.
 
 Two jobs:
 
-  1. TRANSLATE. MCP publishes `{name, description, inputSchema}`; the providers
-     want `{type: "function", function: {name, description, parameters}}`.
+  1. TRANSLATE. MCP publishes `{name, description, inputSchema}`; the harness
+     wants the neutral `{name, description, parameters}`, and the handler
+     (openai_chat) turns that into a provider's shape.
      ⚠️ These schemas are written by SOMEONE ELSE'S SERVER. MEASUREMENTS.md
      §14.1 applies directly - the permissive majority hides the strict minority -
      so `convert_tool` REPORTS what it had to repair rather than silently
@@ -92,7 +93,7 @@ def _description_of(tool: Any) -> str:
 
 
 def convert_tool(tool: Any) -> tuple[dict[str, Any], list[SchemaIssue]]:
-    """One MCP tool -> one OpenAI function schema, plus what had to be repaired.
+    """One MCP tool -> one neutral tool schema, plus what had to be repaired.
 
     ⚠️ REPAIRS ARE REPORTED, NOT HIDDEN. A silently normalised schema is a
     difference between what the server offers and what the model was told, and
@@ -137,9 +138,7 @@ def convert_tool(tool: Any) -> tuple[dict[str, Any], list[SchemaIssue]]:
     if not description:
         issues.append(SchemaIssue(name, "no description; the model must guess its purpose", True))
 
-    return ({"type": "function",
-             "function": {"name": name, "description": description, "parameters": schema}},
-            issues)
+    return {"name": name, "description": description, "parameters": schema}, issues
 
 
 def convert_tools(tools: Sequence[Any]) -> tuple[list[dict[str, Any]], list[SchemaIssue]]:

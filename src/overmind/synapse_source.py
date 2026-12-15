@@ -170,6 +170,6 @@ class SynapseSource:
         return out.strip()[:200]
 
 
-def service_from_config(config: Any, source: Any, executor: Any, client: Any, **kw: Any) -> DispatchService:
+def service_from_config(config: Any, source: Any, executor: Any, handler: Any, **kw: Any) -> DispatchService:
     """A `DispatchService` whose allowlist is `SessionConfig.dispatch_senders` (empty: every request refused)."""
-    return DispatchService(source, executor, client, allowed_senders=config.dispatch_senders, **kw)
+    return DispatchService(source, executor, handler, allowed_senders=config.dispatch_senders, **kw)

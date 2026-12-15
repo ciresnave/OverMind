@@ -86,6 +86,7 @@ from overmind.gate import (                                             # noqa: 
 from overmind.mcp_tools import McpToolSource, McpUnavailable            # noqa: E402
 from overmind.outcome import reconcile                                  # noqa: E402
 from overmind.providers import ProviderClient                           # noqa: E402
+from overmind.openai_chat import OpenAIChatHandler  # noqa: E402
 
 FAM_DIR = os.environ.get("FAM_DIR", r"C:\Projects\fam")
 SERVER = os.path.join(FAM_DIR, "src", "adapters", "mcp", "server.ts")
@@ -183,7 +184,7 @@ def one_run(source, model, schemas, mode, max_tokens, target=None):
     client = ProviderClient("ollama", model=model, max_tokens=max_tokens, timeout=600)
     started = time.time()
     try:
-        run = run_agent(client, executor, schemas, TASK, max_steps=6,
+        run = run_agent(OpenAIChatHandler(client), executor, schemas, TASK, max_steps=6,
                         context_mode=mode)
     except Exception as exc:                                # noqa: BLE001
         return {"mode": mode, "error": f"{type(exc).__name__}: {str(exc)[:80]}",

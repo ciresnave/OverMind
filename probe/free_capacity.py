@@ -24,16 +24,17 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 from overmind.providers import ProviderClient                            # noqa: E402
 from overmind.quota import QuotaBook, default_path                        # noqa: E402
+from overmind.openai_chat import Limits, OpenAIChatHandler                  # noqa: E402
 
 try:
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 except (AttributeError, ValueError):
     pass
 
-TOOL = [{"type": "function", "function": {
+TOOL = [{
     "name": "read_file", "description": "Read a file from the repository.",
     "parameters": {"type": "object", "properties": {"path": {"type": "string"}},
-                   "required": ["path"]}}}]
+                   "required": ["path"]}}]
 MSG = [{"role": "user", "content": "Read the file README.md using the tool. Do not answer from memory."}]
 
 
@@ -42,7 +43,7 @@ def probe(spec: str, book: QuotaBook) -> str:
     client = ProviderClient(provider, timeout=120.0, max_tokens=1024, model=model, quota=book)
     started = time.time()
     try:
-        result = client.chat(MSG, tools=TOOL, retries_on_429=0)
+        result = OpenAIChatHandler(client).turn(MSG, TOOL, Limits(retries_on_429=0))
     except Exception as exc:  # noqa: BLE001 - recorded per model
         reasons = getattr(exc, "attempts", None)
         why = reasons[0][1] if reasons else str(exc)

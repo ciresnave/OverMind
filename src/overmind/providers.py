@@ -59,19 +59,18 @@ import urllib.parse
 import urllib.request
 from dataclasses import dataclass, field
 from types import SimpleNamespace
-from typing import Any, Iterable, Mapping, Sequence
+from typing import Callable, Any, Iterable, Mapping, Sequence
 
-from .openai_chat import first_choice, request_payload
 from .quota import QuotaBook, daily_limit_in, monthly_limit_in
 
 __all__ = [
-    "Provider", "PROVIDERS", "ProviderClient", "ChatResult", "Usage", "ProviderError",
+    "Provider", "PROVIDERS", "ProviderClient", "Response", "Usage", "ProviderError",
     "RateLimited", "NoUsableModel", "read_secret", "require_secret", "SecretNotSet",
     "select_models", "RoutedClient", "resolve_max_tokens", "resolve_timeout",
 ]
 
 #: PM finding, 2026-09-19: lanework.py hard-coded max_tokens=4096 on every
-#: request, regardless of model. `ChatResult.truncated`'s own docstring
+#: request, regardless of model. `openai_chat.Turn.truncated`'s own docstring
 #: above already measured that a THINKING model spends this budget before
 #: it answers - a dispatch to nvidia/openai/gpt-oss-20b truncated with
 #: exactly this symptom (finish_reason='length', empty answer) at 4096.
@@ -193,9 +192,9 @@ class Provider:
     extra_headers: Mapping[str, str] = field(default_factory=dict)
     #: Roster endpoint relative to base_url, or None when there is not one.
     models_path: str | None = "/models"
-    #: Per-model `max_tokens` override, keyed by the exact model id `chat()`
+    #: Per-model `max_tokens` override, keyed by the exact model id `post()`
     #: sends. ⚠️ A THINKING MODEL SPENDS THIS BUDGET REASONING BEFORE IT
-    #: ANSWERS (measured repeatedly - see `ChatResult.truncated`'s own
+    #: ANSWERS (measured repeatedly - see `openai_chat.Turn.truncated`'s own
     #: docstring): a model known to need more headroom than
     #: `default_max_tokens` gets its own entry here; everything else falls
     #: back to the provider-level default below.
@@ -389,7 +388,7 @@ NON_CHAT = ("guard", "safety", "embed", "rerank", "reward", "ocr", "moderation",
 
 
 def canonical_model(model: str) -> str:
-    """The id a quota key and a chat request both use for the same model.
+    """The id a quota key and a completion request both use for the same model.
 
     ⚠️ MEASURED 2026-09-17 (MEASUREMENTS.md §32): Google's roster lists some
     ids as `models/<name>`, the same model a pin names without the prefix -
@@ -477,43 +476,14 @@ class Usage:
 
 
 @dataclass
-class ChatResult:
-    message: dict[str, Any]
+class Response:
+    """What `post` returns: the provider's JSON body and which request got it."""
+    body: dict[str, Any]
     model: str
     provider: str
     latency_s: float
-    usage: Usage = field(default_factory=Usage)
-    #: Why generation stopped, as the provider reports it. ⚠️ "length" means the
-    #: reply was CUT OFF, which is a different fact from having nothing to say.
-    finish_reason: str | None = None
-    raw: dict[str, Any] = field(default_factory=dict)
-    #: The `max_tokens` VALUE THIS REQUEST ACTUALLY CARRIED - not a guess or
-    #: a recomputation, the number `chat()` put in the payload. Recorded so
-    #: a caller (the dispatch ledger) can see what budget a run got, not
-    #: just whether it was enough.
-    max_tokens: int = 0
-
-    @property
-    def truncated(self) -> bool:
-        """⚠️ MEASURED THREE TIMES, on three different models, each time read as
-        model incapacity: an output budget too small for a THINKING model is
-        spent reasoning, and the reply arrives empty.
-
-        gemini-3.6-flash returned 2-8 visible characters at max_tokens=160 and
-        every rule scored VOID (§13). qwen3:8b at max_tokens=600 executed
-        nothing and scored SILENT; at 2000, same schemas and same task, it
-        completed. A budget problem and a refusal are indistinguishable in the
-        content - and only `finish_reason` tells them apart.
-        """
-        return (self.finish_reason or "").lower() in ("length", "max_tokens", "max_output_tokens")
-
-    @property
-    def tool_calls(self) -> list[dict[str, Any]]:
-        return list(self.message.get("tool_calls") or [])
-
-    @property
-    def content(self) -> str:
-        return self.message.get("content") or ""
+    #: the `max_tokens` value the request carried
+    max_tokens: int
 
 
 class ProviderClient:
@@ -523,21 +493,21 @@ class ProviderClient:
                  max_tokens: int | None = None, model: str | None = None,
                  opener: Any | None = None, quota: QuotaBook | None = None) -> None:
         self.provider = PROVIDERS[provider] if isinstance(provider, str) else provider
-        #: ⚠️ `None` (the default) means "no per-client override" - `chat()`
+        #: ⚠️ `None` (the default) means "no per-client override" - `post()`
         #: resolves the actual value per-request, per-model, from
         #: `self.provider.model_timeout_s`/`default_timeout_s` via
         #: `resolve_timeout` - same resolution shape as `max_tokens` below,
         #: same reason (PM finding, 2026-09-24: a flat 180s tuned for cloud
         #: round-trip latency is the wrong constant for a model whose
         #: first-token latency scales with local hardware/context instead).
-        #: An explicit value here (or passed to a single `chat()` call)
+        #: An explicit value here (or passed to a single `post()` call)
         #: still wins.
         self.timeout = timeout
-        #: ⚠️ `None` (the default) means "no per-client override" - `chat()`
+        #: ⚠️ `None` (the default) means "no per-client override" - `post()`
         #: resolves the actual value per-request, per-model, from
         #: `self.provider.model_max_tokens`/`default_max_tokens` via
         #: `resolve_max_tokens`. An explicit value here (or passed to a
-        #: single `chat()` call) still wins, for a caller that genuinely
+        #: single `post()` call) still wins, for a caller that genuinely
         #: wants one fixed budget regardless of model.
         self.max_tokens = max_tokens
         self.pinned_model = canonical_model(model) if model else model
@@ -651,13 +621,16 @@ class ProviderClient:
                 picked.append(extra)
         return [m for m in picked if m not in self._known_bad][:limit + 2]
 
-    # -- chat --------------------------------------------------------------- #
+    # -- post --------------------------------------------------------------- #
 
-    def chat(self, messages: Sequence[Mapping[str, Any]], *,
-             tools: Sequence[Mapping[str, Any]] | None = None,
+    def post(self, payload: Mapping[str, Any], *,
+             accept: Callable[[Mapping[str, Any]], bool] = lambda body: True,
              max_tokens: int | None = None, timeout: float | None = None,
-             temperature: float = 0.0, retries_on_429: int = 2) -> ChatResult:
+             retries_on_429: int = 2) -> Response:
         """One completion, failing over across candidate models.
+
+        `payload` is the request body less `model` and `max_tokens`, which are
+        set here per candidate. A body `accept` rejects (no choices) fails over.
 
         ⚠️ FAILING OVER IS NOT OPTIONAL. Free availability is per-model and
         transient, and a rostered model may simply not be served to this account.
@@ -710,15 +683,14 @@ class ProviderClient:
             effective_timeout = (timeout if timeout is not None
                                  else self.timeout if self.timeout is not None
                                  else resolve_timeout(self.provider, model))
-            payload = request_payload(model, messages, tools=tools, temperature=temperature,
-                                      max_tokens=effective_max_tokens)
+            request = {**payload, "model": model, "max_tokens": effective_max_tokens}
 
             for attempt in range(retries_on_429 + 1):
                 started = time.time()
                 if self.quota is not None:
                     self.quota.record_request(self.provider.key, model)
                 try:
-                    body = self._request("/chat/completions", payload, timeout=effective_timeout)
+                    body = self._request("/chat/completions", request, timeout=effective_timeout)
                 except RateLimited as exc:
                     # ⚠️ A DAILY REFUSAL IS NOT RETRIED. Waiting two seconds does
                     # not bring back a day's allowance, and each retry is
@@ -755,24 +727,17 @@ class ProviderClient:
                     self._known_bad.add(model)
                     attempts.append((model, f"HTTP {exc.status}"))
                     break
-                choice = first_choice(body)
-                if choice is None:
+                if not accept(body):
                     attempts.append((model, "no choices returned"))
                     break
-                return ChatResult(
-                    message=choice[0],
-                    model=model, provider=self.provider.key,
-                    latency_s=time.time() - started,
-                    usage=Usage.from_response(body),
-                    finish_reason=choice[1],
-                    raw=body,
-                    max_tokens=effective_max_tokens,
-                )
+                return Response(body=body, model=model, provider=self.provider.key,
+                                latency_s=time.time() - started,
+                                max_tokens=effective_max_tokens)
         raise NoUsableModel(self.provider.key, attempts)
 
 
 class RoutedClient:
-    """Several providers behind one `chat`, tried in order.
+    """Several providers behind one `post`, tried in order.
 
     ⚠️ ONE FREE TIER IS A HANDFUL OF TASKS A DAY (MEASUREMENTS §27). Routing
     across providers is how their allowances add up, and each client's
@@ -788,11 +753,11 @@ class RoutedClient:
             key="+".join(c.provider.key for c in self.clients))
         self.pinned_model = None
 
-    def chat(self, messages: Sequence[Mapping[str, Any]], **kwargs: Any) -> ChatResult:
+    def post(self, payload: Mapping[str, Any], **kwargs: Any) -> Response:
         attempts: list[tuple[str, str]] = []
         for client in self.clients:
             try:
-                return client.chat(messages, **kwargs)
+                return client.post(payload, **kwargs)
             except NoUsableModel as exc:
                 attempts.extend((f"{exc.provider}/{m}", why) for m, why in exc.attempts)
             except ProviderError as exc:

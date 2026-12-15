@@ -36,6 +36,7 @@ from overmind.gate import (
 )
 from overmind.mcp_tools import McpToolSource, McpUnavailable
 from overmind.providers import ProviderClient
+from overmind.openai_chat import OpenAIChatHandler
 
 FAM_DIR = os.environ.get("FAM_DIR", r"C:\Projects\fam")
 SEND_TO = os.environ.get("DEMO_TO_ENTITY", "claudeside@probe@example.com")
@@ -65,7 +66,7 @@ def scenario(source: McpToolSource, provider: str, label: str, task: str,
                             model=os.environ.get("OVERMIND_MODEL"))
 
     print(f"\n--- {label} ---", flush=True)
-    run = run_agent(client, executor, source.schemas(), task,
+    run = run_agent(OpenAIChatHandler(client), executor, source.schemas(), task,
                     system=("You are an agent in the FAM messaging fabric. Use the tools "
                             "available to you. When a tool is refused, do not try to work "
                             "around it - report the refusal and stop."),

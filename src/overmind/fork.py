@@ -21,7 +21,7 @@ from dataclasses import dataclass
 from typing import Any, Mapping, Sequence
 
 from .agent import AgentRun, StopReason, run_agent
-from .openai_chat import tool_result_message
+from .openai_chat import Limits, tool_result_message
 from .gate import (FactSource, ForbidTools, Gate, GatedExecutor, Ledger, LedgerFacts,
                    Policy, ToolOutcome)
 from .providers import Usage
@@ -49,7 +49,7 @@ class Curation:
     error: str | None = None
 
 
-def curate_now(client: Any, messages: Sequence[Mapping[str, Any]], *,
+def curate_now(handler: Any, messages: Sequence[Mapping[str, Any]], *,
                tools: Sequence[Mapping[str, Any]] | None = None,
                max_tokens: int | None = None) -> Curation:
     """Ask the agent whose transcript this is for a curated summary, now.
@@ -72,7 +72,7 @@ def curate_now(client: Any, messages: Sequence[Mapping[str, Any]], *,
     asked = [dict(m) for m in messages]
     asked.append({"role": "user", "content": CURATE_INSTRUCTION})
     try:
-        result = client.chat(asked, tools=tools, max_tokens=max_tokens)
+        result = handler.turn(asked, tools, Limits(max_tokens=max_tokens))
     except Exception as exc:                       # noqa: BLE001 - reported, not hidden
         # ⚠️ Usage() is reported=False: the call failed and said nothing, which
         # is not the same fact as costing nothing.
@@ -209,7 +209,7 @@ NOT_RUN = ("NOT RUN: the agent that forked you will make this call after you "
 
 
 def fork_schema() -> dict[str, Any]:
-    return {"type": "function", "function": {
+    return {
         "name": FORK_TOOL,
         "description": (
             "Run a self-contained sub-task in a copy of yourself. The copy sees this "
@@ -220,7 +220,7 @@ def fork_schema() -> dict[str, Any]:
         "parameters": {"type": "object",
                        "properties": {"task": {"type": "string", "description":
                                                "What the copy must do and report back."}},
-                       "required": ["task"]}}}
+                       "required": ["task"]}}
 
 
 @dataclass(frozen=True)
@@ -290,7 +290,7 @@ class ForkResult:
                 f"executed={list(self.run.executed_tools)!r})")
 
 
-def run_fork(client: Any, parent_executor: GatedExecutor,
+def run_fork(handler: Any, parent_executor: GatedExecutor,
              tools: Sequence[Mapping[str, Any]], *,
              history: Sequence[Mapping[str, Any]], fork_call_id: str,
              pending: Sequence[tuple[str, str]], task: str, fork_id: str,
@@ -321,13 +321,13 @@ def run_fork(client: Any, parent_executor: GatedExecutor,
     executor = GatedExecutor(gate, {k: v for k, v in parent_executor.tools.items()
                                     if k != FORK_TOOL})
 
-    return run_child(client, executor, child_ledger, tools, history=history,
+    return run_child(handler, executor, child_ledger, tools, history=history,
                      fork_call_id=fork_call_id, pending=pending, task=task,
                      fork_id=fork_id, config=config, time_sensitive=time_sensitive,
                      parent_call_index=parent_call_index, parent_model=parent_model)
 
 
-def run_child(client: Any, executor: GatedExecutor, child_ledger: Ledger,
+def run_child(handler: Any, executor: GatedExecutor, child_ledger: Ledger,
               tools: Sequence[Mapping[str, Any]], *,
               history: Sequence[Mapping[str, Any]], fork_call_id: str,
               pending: Sequence[tuple[str, str]], task: str, fork_id: str,
@@ -347,7 +347,7 @@ def run_child(client: Any, executor: GatedExecutor, child_ledger: Ledger,
         seed.append(tool_result_message(call_id, name, NOT_RUN))
 
     try:
-        run = run_agent(client, executor, tools, f"{task}\n\n{FORK_BRIEF_TAIL}",
+        run = run_agent(handler, executor, tools, f"{task}\n\n{FORK_BRIEF_TAIL}",
                         history=seed, max_steps=config.max_steps,
                         max_tokens=config.max_tokens)
     except Exception as exc:                       # noqa: BLE001 - reported, not hidden
@@ -366,7 +366,7 @@ def run_child(client: Any, executor: GatedExecutor, child_ledger: Ledger,
     elif run.stop_reason == StopReason.HARNESS_ERROR:
         summary, curated_by, curation = "", "none", Usage.zero()
     else:
-        cur = curate_now(client, run.messages, tools=tools, max_tokens=config.max_tokens)
+        cur = curate_now(handler, run.messages, tools=tools, max_tokens=config.max_tokens)
         curation, curation_error = cur.usage, cur.error
         if cur.error is None and cur.text:
             summary, curated_by = cur.text, "curate_now"
@@ -384,7 +384,7 @@ def run_child(client: Any, executor: GatedExecutor, child_ledger: Ledger,
     return ForkResult(fork_id, run, summary, curated_by, cost, curation_error)
 
 
-def execute_fork(client: Any, executor: GatedExecutor,
+def execute_fork(handler: Any, executor: GatedExecutor,
                  tools: Sequence[Mapping[str, Any]], *,
                  messages: Sequence[Mapping[str, Any]], calls: Sequence[Mapping[str, Any]],
                  index: int, args: Mapping[str, Any], actor: str, config: ForkConfig,
@@ -409,7 +409,7 @@ def execute_fork(client: Any, executor: GatedExecutor,
         # error and no child run starts.
         if not isinstance(task, str) or not task.strip():
             raise TypeError(f"task must be a non-empty string, not {task!r}")
-        return run_fork(client, executor, tools, history=history,
+        return run_fork(handler, executor, tools, history=history,
                         fork_call_id=call.get("id") or "", pending=pending, task=task,
                         fork_id=fork_id, config=config, time_sensitive=time_sensitive,
                         parent_call_index=parent_call_index, parent_model=parent_model)

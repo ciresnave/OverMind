@@ -62,8 +62,8 @@ class McpService:
 class McpPlugin(Plugin):
     def __init__(self, service_name: str, service: McpService, name: str = "mcp",
                  version: str = "1") -> None:
-        tools = tuple(ToolSpec(s["function"]["name"], s["function"]["parameters"],
-                               self._effect(service_name, s["function"]["name"]))
+        tools = tuple(ToolSpec(s["name"], s["parameters"],
+                               self._effect(service_name, s["name"]))
                       for s in service.schemas())
         self._decl = Declaration(name=name, version=version, api_version=API_VERSION,
                                  tools=tools, services=(service_name,))

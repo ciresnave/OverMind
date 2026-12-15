@@ -201,7 +201,7 @@ SYSTEM_TEMPLATE = (
 class DispatchService:
     """Wait for work, do it through the gate, report back."""
 
-    def __init__(self, source: Any, executor: GatedExecutor, client: Any,
+    def __init__(self, source: Any, executor: GatedExecutor, handler: Any,
                  *, tools: Sequence[Mapping[str, Any]] | None = None,
                  system: str = SYSTEM_TEMPLATE, reply_tool: str = "fam_send_message",
                  max_steps: int = 8,
@@ -217,7 +217,7 @@ class DispatchService:
         self._audit = audit
         self.source = source
         self.executor = executor
-        self.client = client
+        self.handler = handler
         self.tools = list(tools if tools is not None else source.schemas())
         self.system = system
         self.reply_tool = reply_tool
@@ -238,7 +238,7 @@ class DispatchService:
             f"--- message begins ---\n{dispatch.content}\n--- message ends ---\n\n"
             f"Do what it asks, using the tools available to you."
         )
-        run = run_agent(self.client, self.executor, self.tools, task,
+        run = run_agent(self.handler, self.executor, self.tools, task,
                         system=self.system, max_steps=self.max_steps)
 
         replied, reply_error = False, None

@@ -129,9 +129,8 @@ ALLOWED: frozenset[tuple[str, str]] = frozenset({
     ("lanework", "providers"),  # lanework.py:69
     ("lanework", "quota"),      # lanework.py:70
     ("providers", "quota"),     # providers.py:61
-    # model client -> handler is the REVERSE of spec §1: ProviderClient.chat still builds the
-    # request itself. Goes when the loop talks to a Handler.turn.
-    ("providers", "openai_chat"),
+    ("openai_chat", "providers"),   # handler -> model client (Usage; `post` is duck-typed)
+    ("lanework", "openai_chat"),    # build_handler
 })
 
 # The modules this test knows. A new module must be added here AND its edges

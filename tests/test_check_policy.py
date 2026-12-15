@@ -160,9 +160,9 @@ class TestRunTaskRefuses(RepoCase):
         class Counting(Scripted):
             n = 0
 
-            def chat(self, *a, **k):
+            def turn(self, *a, **k):
                 Counting.n += 1
-                return super().chat(*a, **k)
+                return super().turn(*a, **k)
         client = Counting(say("never reached"))
         r = lw.run_task(self.task(trusted_author=False, check_profile="cargo"), client)
         self.assertEqual(r.verdict, "ERROR")

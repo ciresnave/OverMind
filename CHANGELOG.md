@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased (**Breaking**; A4 remainder: `Handler.turn`, neutral tool schemas)
+## 0.16.0 (**Breaking**; A4 remainder: `Handler.turn`, neutral tool schemas, OverMind#206, 2026-12-15; allocated by pm-assist)
 
 - **Breaking:** the loop talks to a handler. `run_agent`, `curate_now`, `DispatchService`, `service_from_config` and `run_task` take an `openai_chat.OpenAIChatHandler(client)` (any object with `turn(messages, tool_schemas, limits) -> Turn`), not a model client.
 - **Breaking:** `ProviderClient.chat` / `RoutedClient.chat` are replaced by `post(payload, accept=...) -> providers.Response`. `providers.ChatResult` is now `openai_chat.Turn`.

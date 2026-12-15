@@ -64,6 +64,7 @@ from typing import Any, Callable, Mapping, Sequence, cast
 from .agent import AgentRun, run_agent
 from .gate import Decision, FactSource, ToolCall
 from .outcome import claims_success
+from .openai_chat import Handler, OpenAIChatHandler
 from .providers import PROVIDERS, ProviderClient, RoutedClient
 from .quota import QuotaBook, default_path
 
@@ -534,9 +535,8 @@ class Workspace:
 
 def schemas() -> list[dict[str, Any]]:
     def fn(name, desc, props, required=()):
-        return {"type": "function", "function": {
-            "name": name, "description": desc,
-            "parameters": {"type": "object", "properties": props, "required": list(required)}}}
+        return {"name": name, "description": desc,
+                "parameters": {"type": "object", "properties": props, "required": list(required)}}
     s = {"type": "string"}
     i = {"type": "integer"}
     return [
@@ -692,7 +692,11 @@ def build_client(task: Task, quota: QuotaBook | None = None) -> Any:
     return clients[0] if len(clients) == 1 else RoutedClient(clients)
 
 
-def run_task(task: Task, client: Any = None, *, publish: bool = False, keep: bool = False,
+def build_handler(task: Task, quota: QuotaBook | None = None) -> OpenAIChatHandler:
+    return OpenAIChatHandler(build_client(task, quota))
+
+
+def run_task(task: Task, handler: Handler | None = None, *, publish: bool = False, keep: bool = False,
              pr_creator: Callable[..., str] = gh_pr_create) -> LaneResult:
     started = time.time()
     repo = pathlib.Path(task.repo)
@@ -715,11 +719,11 @@ def run_task(task: Task, client: Any = None, *, publish: bool = False, keep: boo
         executor = build_task_executor(root, task, tracked)
         ws = Workspace(root, task, check_runner=check_runner_of(executor))
         isolation = check_isolation(executor)
-        client = client or build_client(task)
+        handler = handler or build_handler(task)
         label = check_label(task)
         brief = (f"GOAL:\n{task.goal}\n\nFILES YOU MAY WRITE (globs): {task.writable}\n"
                  f"ACCEPTANCE CHECK (run with the run_check tool): {label}")
-        run = run_agent(client, executor, schemas(), brief, system=SYSTEM,
+        run = run_agent(handler, executor, schemas(), brief, system=SYSTEM,
                         max_steps=task.max_steps, offer="permitted")
         # The pipeline swallows a ledger/observer failure into `observer_errors`; the old
         # `GatedExecutor` let it escape. A ledger that missed a call would make `did()`
@@ -734,8 +738,8 @@ def run_task(task: Task, client: Any = None, *, publish: bool = False, keep: boo
         claimed = claims_done(run.final_text)
         # ⚠️ An errored run carries no provider or model; fall back to what
         # the client was configured with, so a failure is still attributable.
-        provider = run.provider or getattr(getattr(client, "provider", None), "key", None)
-        model = run.model or getattr(client, "pinned_model", None)
+        provider = run.provider or getattr(getattr(handler, "provider", None), "key", None)
+        model = run.model or getattr(handler, "pinned_model", None)
         result = LaneResult(
             task_id=task.id, verdict=verdict, provider=provider, model=model,
             diff_numstat=_numstat(root) if changed else [],

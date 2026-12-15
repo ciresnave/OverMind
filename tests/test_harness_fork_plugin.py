@@ -33,7 +33,7 @@ from overmind.harness.plugin_api import (  # noqa: E402
 from overmind.harness.primitives import PrimitiveRefused, Primitives, allowed_call  # noqa: E402
 
 CTX = SessionContext(session_id="s-1")
-TOOLS = [{"type": "function", "function": {"name": "echo", "parameters": {"type": "object"}}}]
+TOOLS = [{"name": "echo", "parameters": {"type": "object"}}]
 PARENT_CALLS = [{"id": "p1", "type": "function",
                  "function": {"name": FORK_TOOL, "arguments": '{"task": "look"}'}}]
 HISTORY = [{"role": "system", "content": "s"}, {"role": "user", "content": "go"}]

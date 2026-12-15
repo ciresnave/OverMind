@@ -26,13 +26,13 @@ from overmind.agent import run_agent                                   # noqa: E
 from overmind.gate import (                                            # noqa: E402
     DenyUnlessDeclared, Gate, GatedExecutor, Ledger, NoSelfMerge, StaticFacts,
 )
-from overmind.providers import ChatResult, Usage                       # noqa: E402
+from overmind.openai_chat import Turn  # noqa: E402
+from overmind.providers import Usage                       # noqa: E402
 
 
 def _schema(name):
-    return {"type": "function",
-            "function": {"name": name, "description": name,
-                         "parameters": {"type": "object", "properties": {}}}}
+    return {"name": name, "description": name,
+                         "parameters": {"type": "object", "properties": {}}}
 
 
 SCHEMAS = [_schema("allowed_tool"), _schema("forbidden_tool")]
@@ -44,9 +44,9 @@ class Recorder:
     def __init__(self):
         self.offered = []
 
-    def chat(self, messages, tools=None, max_tokens=None):
-        self.offered.append([(t.get("function") or {}).get("name") for t in (tools or [])])
-        return ChatResult(message={"role": "assistant", "content": "done"},
+    def turn(self, messages, tool_schemas=None, limits=None):
+        self.offered.append([t.get("name") for t in (tool_schemas or [])])
+        return Turn(message={"role": "assistant", "content": "done"},
                           model="fake", provider="fake", latency_s=0.0,
                           usage=Usage.zero(), finish_reason="stop")
 
@@ -154,18 +154,18 @@ class TestOfferPermitted(unittest.TestCase):
                 super().__init__()
                 self.n = 0
 
-            def chat(self, messages, tools=None, max_tokens=None):
-                super().chat(messages, tools, max_tokens)
+            def turn(self, messages, tool_schemas=None, limits=None):
+                super().turn(messages, tool_schemas, limits)
                 self.n += 1
                 if self.n == 1:
-                    return ChatResult(
+                    return Turn(
                         message={"role": "assistant", "content": "",
                                  "tool_calls": [{"id": "1", "type": "function",
                                                  "function": {"name": "allowed_tool",
                                                               "arguments": "{}"}}]},
                         model="fake", provider="fake", latency_s=0.0,
                         usage=Usage.zero(), finish_reason="tool_calls")
-                return ChatResult(message={"role": "assistant", "content": "done"},
+                return Turn(message={"role": "assistant", "content": "done"},
                                   model="fake", provider="fake", latency_s=0.0,
                                   usage=Usage.zero(), finish_reason="stop")
 

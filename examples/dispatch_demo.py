@@ -34,6 +34,7 @@ from overmind.gate import (
 )
 from overmind.mcp_tools import McpToolSource, McpUnavailable
 from overmind.providers import ProviderClient
+from overmind.openai_chat import OpenAIChatHandler
 
 FAM_DIR = os.environ.get("FAM_DIR", r"C:\Projects\fam")
 SERVER = os.path.join(FAM_DIR, "src", "adapters", "mcp", "server.ts")
@@ -118,7 +119,7 @@ def main() -> int:
         sender_thread = threading.Thread(target=send_task_after, args=(1.0, shared), daemon=True)
         sender_thread.start()
 
-        service = DispatchService(agent_source, executor, client,
+        service = DispatchService(agent_source, executor, OpenAIChatHandler(client),
                                   on_event=lambda kind, msg: print(f"  [agent] {kind}: {msg}",
                                                                    flush=True))
         print("  [agent] waiting to be dispatched to ...", flush=True)

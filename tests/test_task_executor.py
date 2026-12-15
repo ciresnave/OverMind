@@ -109,8 +109,8 @@ class TestDispatchOverThePipeline(unittest.TestCase):
 
         class Source:
             def schemas(self):
-                return [{"type": "function", "function": {"name": "fam_send_message",
-                                                          "parameters": {"type": "object"}}}]
+                return [{"name": "fam_send_message",
+                                                          "parameters": {"type": "object"}}]
         svc = DispatchService(Source(), executor, Scripted(say("done")), max_steps=2)
         result = svc.handle(Dispatch(from_entity="a", content="hi"), reply=True)
         self.assertEqual(result.run.final_text, "done")

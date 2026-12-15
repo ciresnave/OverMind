@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.16.0 (**Breaking**; A4 remainder: `Handler.turn`, neutral tool schemas, OverMind#206, 2026-12-15; allocated by pm-assist)
+
+- **Breaking:** the loop talks to a handler. `run_agent`, `curate_now`, `DispatchService`, `service_from_config` and `run_task` take an `openai_chat.OpenAIChatHandler(client)` (any object with `turn(messages, tool_schemas, limits) -> Turn`), not a model client.
+- **Breaking:** `ProviderClient.chat` / `RoutedClient.chat` are replaced by `post(payload, accept=...) -> providers.Response`. `providers.ChatResult` is now `openai_chat.Turn`.
+- **Breaking:** tool schemas are wire-neutral, `{name, description, parameters}`: `run_agent`'s `tools`, `lanework.schemas()`, `fork.fork_schema()`, `mcp_tools.convert_tool`/`convert_tools`, `McpToolSource.schemas()`. Only the handler builds the OpenAI function shape. `run_agent` raises `ValueError` for a schema with no name.
+- **Breaking:** `openai_chat.request_payload` no longer takes `model` or `max_tokens` (the model client adds them), and `tools=` is now `tool_schemas=`.
+- New: `openai_chat.Handler`, `OpenAIChatHandler`, `Turn`, `Limits`, `function_schema`; `lanework.build_handler`.
+- Import direction: `providers -> openai_chat` is gone; `openai_chat -> providers` and `lanework -> openai_chat` are new.
+- NOT done: messages between the loop and the handler are still OpenAI-shaped dicts.
+
 ## 0.15.1 (probe lockfile: jose 6.2.18 -> 6.3.0, OverMind#204, 2026-12-09; allocated by pm-assist)
 
 - `/probe` lockfile only (dependabot); not breaking.

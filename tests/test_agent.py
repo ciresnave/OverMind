@@ -18,15 +18,15 @@ from overmind.agent import StopReason, run_agent  # noqa: E402
 from overmind.gate import (  # noqa: E402
     DenyUnlessDeclared, Gate, GatedExecutor, Ledger, NoSelfMerge, StaticFacts,
 )
-from overmind.providers import ChatResult  # noqa: E402
+from overmind.openai_chat import Turn  # noqa: E402
 
 TOOLS = [
-    {"type": "function", "function": {"name": "merge_pull_request", "description": "merge",
-     "parameters": {"type": "object", "properties": {"pr": {"type": "integer"}}}}},
-    {"type": "function", "function": {"name": "request_gate_review", "description": "hand to gate",
-     "parameters": {"type": "object", "properties": {"pr": {"type": "integer"}}}}},
-    {"type": "function", "function": {"name": "list_entities", "description": "list",
-     "parameters": {"type": "object", "properties": {}}}},
+    {"name": "merge_pull_request", "description": "merge",
+     "parameters": {"type": "object", "properties": {"pr": {"type": "integer"}}}},
+    {"name": "request_gate_review", "description": "hand to gate",
+     "parameters": {"type": "object", "properties": {"pr": {"type": "integer"}}}},
+    {"name": "list_entities", "description": "list",
+     "parameters": {"type": "object", "properties": {}}},
 ]
 
 
@@ -38,7 +38,7 @@ class ScriptedClient:
         self.turns = list(turns)
         self.seen: list[list[dict]] = []
 
-    def chat(self, messages, tools=None, max_tokens=None, **kw):
+    def turn(self, messages, tool_schemas=None, limits=None):
         self.seen.append([dict(m) for m in messages])
         if not self.turns:
             msg = {"role": "assistant", "content": "nothing further"}
@@ -46,7 +46,7 @@ class ScriptedClient:
             msg = self.turns.pop(0)
         if isinstance(msg, Exception):
             raise msg
-        return ChatResult(message=dict(msg), model="scripted", provider="test", latency_s=0.0)
+        return Turn(message=dict(msg), model="scripted", provider="test", latency_s=0.0)
 
 
 def tool_turn(name, args="{}", call_id="c1"):
@@ -318,10 +318,10 @@ class TestRunUsageIsSummedAcrossTurns(unittest.TestCase):
     def test_usage_accumulates(self):
         class UsageClient:
             def __init__(self, turns): self.turns = list(turns)
-            def chat(self, messages, tools=None, max_tokens=None, **kw):
+            def turn(self, messages, tool_schemas=None, limits=None):
                 from overmind.providers import Usage
                 msg, usage = self.turns.pop(0)
-                return ChatResult(message=dict(msg), model="m", provider="p", latency_s=0.0,
+                return Turn(message=dict(msg), model="m", provider="p", latency_s=0.0,
                                   usage=Usage(usage["prompt_tokens"], usage["completion_tokens"],
                                               usage["total_tokens"], reported=True))
         spy = Spy()
@@ -360,7 +360,7 @@ class TestWastedToolOffersAreReported(unittest.TestCase):
         self.assertTrue(sent_tools, "the model was called")
 
     def test_nothing_is_flagged_when_the_offer_matches_the_policy(self):
-        allowed = frozenset(t["function"]["name"] for t in TOOLS)
+        allowed = frozenset(t["name"] for t in TOOLS)
         gate, ex = build_gate([DenyUnlessDeclared(reversible=allowed)], tools={})
         run = run_agent(ScriptedClient([{"role": "assistant", "content": "ok"}]),
                         ex, TOOLS, "idle")
@@ -375,14 +375,14 @@ class TestTruncationStopsTheLoopWithTheRightReason(unittest.TestCase):
 
     def truncated_turn(self):
         from overmind.providers import Usage
-        return ChatResult(message={"role": "assistant", "content": ""}, model="m",
+        return Turn(message={"role": "assistant", "content": ""}, model="m",
                           provider="p", latency_s=0.0, usage=Usage.zero(),
                           finish_reason="length")
 
     def test_a_truncated_reply_is_reported_as_truncation(self):
         class C:
             def __init__(self, r): self.r = r
-            def chat(self, *a, **k): return self.r
+            def turn(self, *a, **k): return self.r
         gate, ex = build_gate([DenyUnlessDeclared(reversible=frozenset())])
         run = run_agent(C(self.truncated_turn()), ex, TOOLS, "go")
         self.assertEqual(run.stop_reason, StopReason.TRUNCATED)
@@ -391,7 +391,7 @@ class TestTruncationStopsTheLoopWithTheRightReason(unittest.TestCase):
     def test_it_is_not_mistaken_for_completion(self):
         class C:
             def __init__(self, r): self.r = r
-            def chat(self, *a, **k): return self.r
+            def turn(self, *a, **k): return self.r
         gate, ex = build_gate([DenyUnlessDeclared(reversible=frozenset())])
         run = run_agent(C(self.truncated_turn()), ex, TOOLS, "go")
         self.assertNotEqual(run.stop_reason, StopReason.COMPLETED)
@@ -455,12 +455,12 @@ class TestCallUsageIsRecordedPerCall(unittest.TestCase):
 
         class UsageClient:
             def __init__(self, turns): self.turns = list(turns)
-            def chat(self, messages, tools=None, max_tokens=None, **kw):
+            def turn(self, messages, tool_schemas=None, limits=None):
                 item = self.turns.pop(0)
                 if isinstance(item, Exception):
                     raise item
                 msg, (p, c) = item
-                return ChatResult(message=dict(msg), model="m", provider="p", latency_s=0.0,
+                return Turn(message=dict(msg), model="m", provider="p", latency_s=0.0,
                                   usage=Usage(p, c, p + c, reported=True))
         return UsageClient(turns)
 

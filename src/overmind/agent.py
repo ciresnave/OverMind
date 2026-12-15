@@ -44,9 +44,9 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Mapping, Sequence, cast
 
 from .gate import GatedExecutor, Ledger
-from .openai_chat import (call_signature, detect_smuggled_tool_call, normalise_for_echo,
-                          tool_result_message)
-from .providers import ChatResult, ProviderClient, Usage
+from .openai_chat import (Handler, Limits, Turn, call_signature, detect_smuggled_tool_call,
+                          normalise_for_echo, tool_result_message)
+from .providers import Usage
 
 if TYPE_CHECKING:
     from .fork import ForkConfig
@@ -88,7 +88,7 @@ class AgentRun:
     #: on every turn and never usable.
     offered_but_refused: list[str] = field(default_factory=list)
     #: The `max_tokens` budget the LAST completed call in this run actually
-    #: carried (`ChatResult.max_tokens`) - `0` when no call ever completed.
+    #: carried (`Turn.max_tokens`) - `0` when no call ever completed.
     #: One run is normally one model throughout, so this is representative
     #: of the whole run's budget, not just its final step.
     max_tokens: int = 0
@@ -166,7 +166,7 @@ CLOSURE = ("If the ledger above already shows this task finished, reply in plain
            "text saying what was done and call no tool.")
 
 
-def run_agent(client: ProviderClient, executor: GatedExecutor,
+def run_agent(handler: Handler, executor: GatedExecutor,
               tools: Sequence[Mapping[str, Any]], task: str, *,
               system: str = "", max_steps: int = 8,
               max_tokens: int | None = None,
@@ -177,8 +177,8 @@ def run_agent(client: ProviderClient, executor: GatedExecutor,
               time_sensitive: bool = False) -> AgentRun:
     """Drive one task to completion through the gate.
 
-    `tools` are OpenAI-shaped schemas; `executor` holds the callables. The two
-    are deliberately separate: a schema the model can see is not permission to
+    `tools` are neutral schemas, `{name, description, parameters}`; `executor`
+    holds the callables. The two are deliberately separate: a schema the model can see is not permission to
     run anything, and the gate is what decides.
 
     `offer` selects which schemas the model is SHOWN:
@@ -249,6 +249,11 @@ def run_agent(client: ProviderClient, executor: GatedExecutor,
     recorded on every fork's cost record (CireSnave's ruling: latency governs
     only for a task deemed time-sensitive; otherwise cost does).
     """
+    # ⚠️ A schema with no name (an OpenAI-shaped one, say) would be invisible to
+    # the gate's offer check and to the smuggled-call check.
+    for t in tools:
+        if not isinstance(t.get("name"), str) or not t["name"]:
+            raise ValueError(f"a tool schema is {{name, description, parameters}}, got {dict(t)!r}")
     if offer not in ("as-given", "permitted"):
         raise ValueError(f"offer must be 'as-given' or 'permitted', not {offer!r}")
     if context_mode not in ("transcript", "ledger", "ledger+closure"):
@@ -259,7 +264,7 @@ def run_agent(client: ProviderClient, executor: GatedExecutor,
         if context_mode != "transcript":
             raise ValueError("fork requires context_mode='transcript': a fork continues "
                              "its parent's transcript, and the ledger modes have none")
-        if any((t.get("function") or {}).get("name") == FORK_TOOL for t in tools):
+        if any(t.get("name") == FORK_TOOL for t in tools):
             raise ValueError(f"the caller's tools already name {FORK_TOOL!r}")
         plugin = getattr(executor, "fork_plugin", None)
         if plugin is not None:
@@ -296,8 +301,7 @@ def run_agent(client: ProviderClient, executor: GatedExecutor,
     messages.append({"role": "user", "content": task})
 
     offered_but_refused: list[str] = []
-    tool_names = [t.get("function", {}).get("name") for t in tools]
-    tool_names = [n for n in tool_names if n]
+    tool_names = [t["name"] for t in tools]
 
     # ⚠️ COST, MEASURED: schemas are re-sent on EVERY turn, so a tool the gate
     # will always refuse is paid for repeatedly and never usable. Offering 20
@@ -321,11 +325,10 @@ def run_agent(client: ProviderClient, executor: GatedExecutor,
         # still records exactly what was removed - so the run remains readable
         # from its inputs plus its own report.
         dropped = set(wasted)
-        tools = [t for t in tools
-                 if (t.get("function") or {}).get("name") not in dropped]
+        tools = [t for t in tools if t["name"] not in dropped]
         tool_names = [n for n in tool_names if n not in dropped]
     smuggle_strikes = 0
-    result: ChatResult | None = None
+    result: Turn | None = None
     spent = Usage.zero()
     # ⚠️ CONSECUTIVE repetition, not session-wide. The first version counted any
     # repeat in the run, which blocked a legitimate RE-READ: `list -> send ->
@@ -369,7 +372,7 @@ def run_agent(client: ProviderClient, executor: GatedExecutor,
             messages.append({"role": "user",
                              "content": chr(10).join(body)})
         try:
-            result = client.chat(messages, tools=tools, max_tokens=max_tokens)
+            result = handler.turn(messages, tools, Limits(max_tokens=max_tokens))
         except Exception as exc:                       # noqa: BLE001 - reported, not hidden
             return finish(AgentRun(final_text="", stop_reason=StopReason.PROVIDER_ERROR,
                             steps=step, ledger=executor.gate.ledger, messages=messages,
@@ -484,7 +487,7 @@ def run_agent(client: ProviderClient, executor: GatedExecutor,
                 # the pipeline path: bind this turn, submit the call, and the plug-in
                 # absorbs the child's ledger; the result is what the effect returned
                 cast(Any, executor).fork_plugin.bind(
-                    client, tools, messages=messages, calls=calls, index=index,
+                    handler, tools, messages=messages, calls=calls, index=index,
                     time_sensitive=time_sensitive, parent_call_index=len(call_usage) - 1,
                     parent_model=result.model, fork_id=f"f{len(forks) + 1}")
                 outcome = executor.execute(name, args, actor=actor)
@@ -496,7 +499,7 @@ def run_agent(client: ProviderClient, executor: GatedExecutor,
                     spent = spent + forked.run.usage + forked.cost.curation
             elif fork is not None and name == FORK_TOOL:  # pyright: ignore[reportPossiblyUnbound]
                 outcome, forked = execute_fork(  # pyright: ignore[reportPossiblyUnbound]
-                    client, executor, tools, messages=messages, calls=calls, index=index,
+                    handler, executor, tools, messages=messages, calls=calls, index=index,
                     args=args, actor=actor, config=fork, time_sensitive=time_sensitive,
                     parent_call_index=len(call_usage) - 1, parent_model=result.model,
                     fork_id=f"f{len(forks) + 1}")

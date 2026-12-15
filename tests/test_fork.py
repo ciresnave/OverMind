@@ -10,7 +10,8 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from overmind.providers import ChatResult, Usage  # noqa: E402
+from overmind.openai_chat import Turn  # noqa: E402
+from overmind.providers import Usage  # noqa: E402
 
 
 def U(prompt, completion):
@@ -27,15 +28,15 @@ class ScriptedClient:
         self.seen: list[list[dict]] = []
         self.seen_tools: list = []
 
-    def chat(self, messages, tools=None, max_tokens=None, **kw):
+    def turn(self, messages, tool_schemas=None, limits=None):
         self.seen.append([dict(m) for m in messages])
-        self.seen_tools.append(tools)
+        self.seen_tools.append(tool_schemas)
         item = self.turns.pop(0) if self.turns else {"role": "assistant",
                                                      "content": "nothing further"}
         if isinstance(item, Exception):
             raise item
         msg, usage = item if isinstance(item, tuple) else (item, Usage())
-        return ChatResult(message=dict(msg), model="scripted", provider="test",
+        return Turn(message=dict(msg), model="scripted", provider="test",
                           latency_s=0.0, usage=usage)
 
 
@@ -70,7 +71,7 @@ class TestCurateNow(unittest.TestCase):
         """⚠️ Tool schemas are part of the rendered prompt. Dropping them here
         would change the prefix and defeat provider-side prefix caching."""
         from overmind.fork import curate_now
-        tools = [{"type": "function", "function": {"name": "x", "parameters": {}}}]
+        tools = [{"name": "x", "parameters": {}}]
         client = ScriptedClient([{"role": "assistant", "content": "S"}])
         curate_now(client, self.MESSAGES, tools=tools)
         self.assertEqual(client.seen_tools[0], tools)
@@ -93,8 +94,8 @@ class TestCurateNow(unittest.TestCase):
         from overmind.fork import curate_now
 
         class Cut(ScriptedClient):
-            def chat(self, messages, tools=None, max_tokens=None, **kw):
-                r = super().chat(messages, tools, max_tokens)
+            def turn(self, messages, tool_schemas=None, limits=None):
+                r = super().turn(messages, tool_schemas, limits)
                 r.finish_reason = "length"
                 return r
         cur = curate_now(Cut([{"role": "assistant", "content": "half a sum"}]), self.MESSAGES)
@@ -209,10 +210,10 @@ class Spy:
 
 
 TOOLS = [
-    {"type": "function", "function": {"name": "write_file", "description": "w",
-     "parameters": {"type": "object", "properties": {"path": {"type": "string"}}}}},
-    {"type": "function", "function": {"name": "list_entities", "description": "l",
-     "parameters": {"type": "object", "properties": {}}}},
+    {"name": "write_file", "description": "w",
+     "parameters": {"type": "object", "properties": {"path": {"type": "string"}}}},
+    {"name": "list_entities", "description": "l",
+     "parameters": {"type": "object", "properties": {}}},
 ]
 
 HISTORY = [{"role": "system", "content": "rules"},
@@ -671,8 +672,8 @@ class TestDeferredMinors(unittest.TestCase):
         from overmind.fork import ForkConfig
 
         class CutLast(ScriptedClient):
-            def chat(self, messages, tools=None, max_tokens=None, **kw):
-                r = super().chat(messages, tools, max_tokens)
+            def turn(self, messages, tool_schemas=None, limits=None):
+                r = super().turn(messages, tool_schemas, limits)
                 if not self.turns:
                     r.finish_reason = "length"
                 return r

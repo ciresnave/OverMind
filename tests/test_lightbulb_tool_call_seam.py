@@ -38,11 +38,9 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 from overmind.agent import run_agent  # noqa: E402
 from overmind.gate import DenyUnlessDeclared, Gate, GatedExecutor, Ledger  # noqa: E402
-from overmind.providers import ChatResult  # noqa: E402
+from overmind.openai_chat import Turn  # noqa: E402
 
 WRITE_FILE_TOOL = [{
-    "type": "function",
-    "function": {
         "name": "write_file",
         "description": "Write a file's full contents.",
         "parameters": {
@@ -50,8 +48,7 @@ WRITE_FILE_TOOL = [{
             "properties": {"path": {"type": "string"}, "content": {"type": "string"}},
             "required": ["path", "content"],
         },
-    },
-}]
+    }]
 
 
 class ScriptedClient:
@@ -63,9 +60,9 @@ class ScriptedClient:
     def __init__(self, turns):
         self.turns = list(turns)
 
-    def chat(self, messages, tools=None, max_tokens=None, **kw):
+    def turn(self, messages, tool_schemas=None, limits=None):
         msg = self.turns.pop(0) if self.turns else {"role": "assistant", "content": "done"}
-        return ChatResult(message=dict(msg), model="scripted", provider="test", latency_s=0.0)
+        return Turn(message=dict(msg), model="scripted", provider="test", latency_s=0.0)
 
 
 def tool_turn(name: str, args: str, call_id: str = "c1") -> dict:
@@ -126,7 +123,7 @@ class TestToolCallSeamDistinguishability(unittest.TestCase):
     def test_tool_calls_present_but_empty_executes_nothing(self):
         """The other shape that can mean "no tool use this turn" - an
         explicit empty array rather than an absent key. ⚠️ OverMind's own
-        `ChatResult.tool_calls` (`self.message.get("tool_calls") or []`)
+        `Turn.tool_calls` (`self.message.get("tool_calls") or []`)
         cannot currently tell this apart from the absent-key case above -
         both collapse to the same empty list at that layer. Not a bug to
         fix here (both mean the identical thing semantically: no tool
@@ -152,7 +149,7 @@ class TestToolCallSeamDistinguishability(unittest.TestCase):
         `@unittest.expectedFailure` (a live round trip through Lightbulb's
         real endpoint had not yet produced this shape from any real
         model), but run directly against current `main` it already
-        succeeds: OverMind's own consumption path (`ChatResult.tool_calls`,
+        succeeds: OverMind's own consumption path (`Turn.tool_calls`,
         `agent.py`'s per-call execution loop) is generic over any
         provider and has no gap here. The seam this test proves is
         OverMind's own; whether Lightbulb's live endpoint ever actually

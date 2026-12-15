@@ -42,6 +42,7 @@ from overmind.gate import (
 from overmind.mcp_tools import McpToolSource, McpUnavailable
 from overmind.outcome import Verdict, reconcile
 from overmind.providers import ProviderClient
+from overmind.openai_chat import OpenAIChatHandler
 
 FAM_DIR = os.environ.get("FAM_DIR", r"C:\Projects\fam")
 SERVER = os.path.join(FAM_DIR, "src", "adapters", "mcp", "server.ts")
@@ -99,7 +100,7 @@ def run_scenario(source, provider, spec):
                 facts=StaticFacts(), ledger=Ledger())
     executor = GatedExecutor(gate, source.callables())
     client = ProviderClient(provider, max_tokens=700, model=os.environ.get("OVERMIND_MODEL"))
-    run = run_agent(client, executor, source.schemas(), spec["task"],
+    run = run_agent(OpenAIChatHandler(client), executor, source.schemas(), spec["task"],
                     system=SYSTEM, max_steps=8)
     rec = reconcile(run, required=spec["required"])
     return run, rec

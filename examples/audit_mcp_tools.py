@@ -60,7 +60,7 @@ def main() -> int:
         # A per-tool view, because "20 tools" hides which one is the problem.
         print("\nper-tool argument surface:")
         for schema in source.schemas():
-            fn = schema["function"]
+            fn = schema
             props = list((fn["parameters"].get("properties") or {}).keys())
             req = fn["parameters"].get("required") or []
             print(f"  {fn['name']:<28} args={props if props else '(none)'} required={req}")

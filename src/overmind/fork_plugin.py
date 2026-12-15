@@ -64,7 +64,7 @@ class ForkPlugin(Plugin):
         self._ledger_plugin = ledger_plugin
         self._decl = Declaration(
             name=name, version=version, api_version=API_VERSION,
-            tools=(ToolSpec(FORK_TOOL, fork_schema()["function"]["parameters"], self._effect),))
+            tools=(ToolSpec(FORK_TOOL, fork_schema()["parameters"], self._effect),))
         # snapshots, taken now and never again (no declares() inside a fork)
         with cleared():
             self._snap = {id(p): p.declares() for p in (gate_plugin, ledger_plugin, *self._shared)}
@@ -82,7 +82,7 @@ class ForkPlugin(Plugin):
     def declares(self) -> Declaration:
         return self._decl
 
-    def bind(self, client: Any, tools: Sequence[Mapping[str, Any]], *,
+    def bind(self, handler: Any, tools: Sequence[Mapping[str, Any]], *,
              messages: Sequence[Mapping[str, Any]], calls: Sequence[Mapping[str, Any]],
              index: int, time_sensitive: bool, parent_call_index: int,
              parent_model: str | None, fork_id: str) -> None:
@@ -90,7 +90,7 @@ class ForkPlugin(Plugin):
         appends results to `messages` afterwards). Consumed by that call."""
         call = calls[index]
         self._bound = dict(
-            client=client, tools=list(tools), history=[dict(m) for m in messages],
+            handler=handler, tools=list(tools), history=[dict(m) for m in messages],
             fork_call_id=call.get("id") or "",
             pending=tuple(((c.get("id") or ""), ((c.get("function") or {}).get("name") or ""))
                           for c in calls[index + 1:]),
@@ -119,7 +119,7 @@ class ForkPlugin(Plugin):
         child_ledger = Ledger()
         pipeline = self._child(child_ledger)
         executor = PipelineExecutor(pipeline, self._child_gate)
-        result = run_child(bound.pop("client"), executor, child_ledger, bound.pop("tools"),
+        result = run_child(bound.pop("handler"), executor, child_ledger, bound.pop("tools"),
                            task=task, config=self._config, **bound)
         self._result = result
         return result

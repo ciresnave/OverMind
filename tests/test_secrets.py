@@ -25,8 +25,14 @@ sys.path.insert(0, os.path.join(ROOT, "src"))
 from overmind.providers import (  # noqa: E402
     PROVIDERS, ProviderClient, ProviderError, SecretNotSet, read_secret, require_secret,
 )
+from overmind.openai_chat import Limits, OpenAIChatHandler  # noqa: E402
 
 HOSTED_TOKENS = sorted({p.secret_name for k, p in PROVIDERS.items() if not p.local})
+
+
+def chat(client, messages, **limits):
+    """One handler turn over a model client."""
+    return OpenAIChatHandler(client).turn(messages, limits=Limits(**limits))
 
 
 def clean_env(**extra: str) -> dict[str, str]:
@@ -109,7 +115,7 @@ class ClientWithoutItsToken(unittest.TestCase):
                               model="llama-3.3-70b-versatile")
         with mock.patch.dict(os.environ, clean_env(), clear=True):
             with self.assertRaises(SecretNotSet) as cm:
-                client.chat([{"role": "user", "content": "hi"}])
+                chat(client, [{"role": "user", "content": "hi"}])
         self.assertIn("GROQ_CLOUD_API_TOKEN", str(cm.exception))
         self.assertEqual(sent, [])
         self.assertEqual(client._known_bad, set())
@@ -125,7 +131,7 @@ class ClientWithoutItsToken(unittest.TestCase):
         rc = RoutedClient([ProviderClient("groq", opener=lambda *a: (200, {}))])
         with mock.patch.dict(os.environ, clean_env(), clear=True):
             with self.assertRaises(NoUsableModel) as cm:
-                rc.chat([{"role": "user", "content": "hi"}])
+                chat(rc, [{"role": "user", "content": "hi"}])
         self.assertIn("GROQ_CLOUD_API_TOKEN not set", str(cm.exception.attempts))
 
     def test_the_local_provider_needs_no_token(self):

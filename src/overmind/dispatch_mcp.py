@@ -54,7 +54,7 @@ from dataclasses import dataclass, field
 from typing import Sequence
 
 from . import results_ledger
-from .lanework import LaneResult, Task, build_client, gh_pr_create, run_argv, run_task
+from .lanework import LaneResult, Task, build_handler, gh_pr_create, run_argv, run_task
 from .quota import QuotaBook, default_path
 from .repo_probe import RepoProbe
 
@@ -339,8 +339,8 @@ def dispatch(request: DispatchRequest, *, publish: bool = True,
         probe = RepoProbe.run(clone_dir, check_profile=request.check_profile)
         task = build_task(make_task_id(), clone_dir, probe, request)
         quota = quota if quota is not None else QuotaBook(path=default_path())
-        client = build_client(task, quota)
-        result = run_task(task, client, publish=publish, pr_creator=pr_creator_for(request))
+        handler = build_handler(task, quota)
+        result = run_task(task, handler, publish=publish, pr_creator=pr_creator_for(request))
         # ⚠️ EVERY DISPATCH IS RECORDED, whatever the verdict - a
         # CHECK_FAILED or ERROR run is exactly the data future cost-per-
         # success routing needs, not just the PASS runs. Best-effort:

@@ -296,7 +296,7 @@ class TestRegistryConfigIsNeverIgnored(unittest.TestCase):
 
         class Svc:
             def schemas(self):
-                return [{"type": "function", "function": {"name": "t", "parameters": {"type": "object"}}}]
+                return [{"name": "t", "parameters": {"type": "object"}}]
 
             def call(self, tool, arguments):
                 return "r"
@@ -333,8 +333,8 @@ class TestForkThroughTheRegistry(unittest.TestCase):
                       tool_turn("list_files", call_id="k1"),
                       {"role": "assistant", "content": "child done"},
                       {"role": "assistant", "content": "all done"}]
-            tools = [{"type": "function", "function": {"name": "list_files",
-                                                       "parameters": {"type": "object", "properties": {}}}}]
+            tools = [{"name": "list_files",
+                                                       "parameters": {"type": "object", "properties": {}}}]
             run = run_agent(ScriptedClient(script), PipelineExecutor(p, gate.gate, fork), tools, "t",
                             fork=fork.config)
             self.assertEqual(run.final_text, "all done")

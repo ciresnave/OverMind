@@ -35,9 +35,9 @@ HAVE_MCP = importlib.util.find_spec("mcp") is not None
 
 class FakeSource:
     def schemas(self):
-        return [{"type": "function", "function": {
+        return [{
             "name": "shout", "description": "d",
-            "parameters": {"type": "object", "properties": {"text": {"type": "string"}}}}}]
+            "parameters": {"type": "object", "properties": {"text": {"type": "string"}}}}]
 
 
 class FakeService:

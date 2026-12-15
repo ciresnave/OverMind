@@ -38,17 +38,17 @@ class TestSchemaFieldNaming(unittest.TestCase):
 
     def test_snake_case_attribute(self):
         schema, issues = convert_tool(Obj(name="t", description="d", input_schema=self.SCHEMA))
-        self.assertEqual(schema["function"]["parameters"]["properties"], {"a": {"type": "string"}})
+        self.assertEqual(schema["parameters"]["properties"], {"a": {"type": "string"}})
         self.assertEqual(issues, [])
 
     def test_camel_case_attribute(self):
         schema, issues = convert_tool(Obj(name="t", description="d", inputSchema=self.SCHEMA))
-        self.assertEqual(schema["function"]["parameters"]["properties"], {"a": {"type": "string"}})
+        self.assertEqual(schema["parameters"]["properties"], {"a": {"type": "string"}})
         self.assertEqual(issues, [])
 
     def test_plain_mapping(self):
         schema, _ = convert_tool({"name": "t", "description": "d", "inputSchema": self.SCHEMA})
-        self.assertEqual(schema["function"]["name"], "t")
+        self.assertEqual(schema["name"], "t")
 
 
 class TestSchemaRepairsAreReported(unittest.TestCase):
@@ -58,7 +58,7 @@ class TestSchemaRepairsAreReported(unittest.TestCase):
 
     def test_missing_schema_is_repaired_and_reported(self):
         schema, issues = convert_tool(Obj(name="t", description="d"))
-        self.assertEqual(schema["function"]["parameters"], {"type": "object", "properties": {}})
+        self.assertEqual(schema["parameters"], {"type": "object", "properties": {}})
         self.assertTrue(any("no input schema" in i.problem for i in issues))
         self.assertTrue(all(i.repaired for i in issues))
 
@@ -76,7 +76,7 @@ class TestSchemaRepairsAreReported(unittest.TestCase):
         schema, issues = convert_tool(Obj(
             name="t", description="d",
             input_schema={"type": "object", "properties": {"a": {}}, "required": ["a", "ghost"]}))
-        self.assertEqual(schema["function"]["parameters"]["required"], ["a"])
+        self.assertEqual(schema["parameters"]["required"], ["a"])
         self.assertTrue(any("ghost" in i.problem for i in issues))
 
     def test_overlong_description_is_truncated(self):
@@ -97,7 +97,7 @@ class TestSchemaRepairsAreReported(unittest.TestCase):
     def test_convert_tools_skips_the_unusable_and_keeps_the_rest(self):
         schemas, issues = convert_tools([Obj(description="no name"),
                                          Obj(name="ok", description="d")])
-        self.assertEqual([s["function"]["name"] for s in schemas], ["ok"])
+        self.assertEqual([s["name"] for s in schemas], ["ok"])
         self.assertTrue(any(not i.repaired for i in issues))
 
 

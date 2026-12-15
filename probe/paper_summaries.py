@@ -36,6 +36,7 @@ import unicodedata
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 from overmind.providers import NoUsableModel, ProviderClient  # noqa: E402
+from overmind.openai_chat import Limits, OpenAIChatHandler  # noqa: E402
 
 try:
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -193,7 +194,7 @@ def summarise(client: ProviderClient, text: str) -> tuple[dict, dict]:
             print(f"    rate-limited; waiting {wait}s", flush=True)
             time.sleep(wait)
         try:
-            result = client.chat(messages, max_tokens=8192, retries_on_429=1)
+            result = OpenAIChatHandler(client).turn(messages, limits=Limits(max_tokens=8192, retries_on_429=1))
         except NoUsableModel as exc:
             last = exc
             if all(reason == "rate-limited" for _, reason in exc.attempts):

@@ -23,21 +23,20 @@ from overmind.agent import run_agent                                   # noqa: E
 from overmind.gate import (                                            # noqa: E402
     DenyUnlessDeclared, Gate, GatedExecutor, Ledger, StaticFacts,
 )
-from overmind.providers import ChatResult, Usage                       # noqa: E402
+from overmind.openai_chat import Turn  # noqa: E402
+from overmind.providers import Usage                       # noqa: E402
 
-SCHEMAS = [{"type": "function",
-            "function": {"name": "ping", "description": "ping",
-                         "parameters": {"type": "object", "properties": {}}}},
-           {"type": "function",
-            "function": {"name": "pong", "description": "pong",
-                         "parameters": {"type": "object", "properties": {}}}}]
+SCHEMAS = [{"name": "ping", "description": "ping",
+                         "parameters": {"type": "object", "properties": {}}},
+           {"name": "pong", "description": "pong",
+                         "parameters": {"type": "object", "properties": {}}}]
 
 
 def _result(content="", calls=None):
     msg = {"role": "assistant", "content": content}
     if calls:
         msg["tool_calls"] = calls
-    return ChatResult(message=msg, model="fake", provider="fake", latency_s=0.0,
+    return Turn(message=msg, model="fake", provider="fake", latency_s=0.0,
                       usage=Usage.zero(),
                       finish_reason="tool_calls" if calls else "stop")
 
@@ -54,7 +53,7 @@ class Recorder:
         self.script = list(script)
         self.prompts = []
 
-    def chat(self, messages, tools=None, max_tokens=None):
+    def turn(self, messages, tool_schemas=None, limits=None):
         self.prompts.append([dict(m) for m in messages])
         return self.script.pop(0) if self.script else _result("done")
 

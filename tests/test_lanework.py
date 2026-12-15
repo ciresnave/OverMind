@@ -24,7 +24,8 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 from overmind import lanework as lw                                     # noqa: E402
-from overmind.providers import ChatResult, Usage                        # noqa: E402
+from overmind.openai_chat import Turn  # noqa: E402
+from overmind.providers import Usage                        # noqa: E402
 
 CHECK_FIXED = ("import pathlib, sys; "
                "sys.exit(0 if pathlib.Path('a.txt').read_text().strip() == 'fixed' else 1)")
@@ -37,7 +38,7 @@ def git(cwd, *args):
 
 
 def say(text):
-    return ChatResult(message={"role": "assistant", "content": text}, model="scripted",
+    return Turn(message={"role": "assistant", "content": text}, model="scripted",
                       provider="fake", latency_s=0.0, usage=Usage.zero(), finish_reason="stop")
 
 
@@ -45,7 +46,7 @@ def call(*pairs):
     calls = [{"id": f"c{i}", "type": "function",
               "function": {"name": name, "arguments": json.dumps(args)}}
              for i, (name, args) in enumerate(pairs)]
-    return ChatResult(message={"role": "assistant", "content": "", "tool_calls": calls},
+    return Turn(message={"role": "assistant", "content": "", "tool_calls": calls},
                       model="scripted", provider="fake", latency_s=0.0,
                       usage=Usage.zero(), finish_reason="tool_calls")
 
@@ -54,7 +55,7 @@ class Scripted:
     def __init__(self, *turns):
         self.turns = list(turns)
 
-    def chat(self, messages, tools=None, max_tokens=None):
+    def turn(self, messages, tool_schemas=None, limits=None):
         return self.turns.pop(0) if self.turns else say("done")
 
 
@@ -132,7 +133,7 @@ class TestVerdicts(RepoCase):
             def __init__(self):
                 self.n = 0
 
-            def chat(self, *a, **k):
+            def turn(self, *a, **k):
                 self.n += 1
                 if self.n == 1:
                     return call(("replace_in_file", {"path": "a.txt", "old": "broken", "new": "fixed"}))
@@ -151,7 +152,7 @@ class TestVerdicts(RepoCase):
 
     def test_a_provider_failure_is_reported_not_raised(self):
         class Broken:
-            def chat(self, *a, **k):
+            def turn(self, *a, **k):
                 raise RuntimeError("provider down")
         r = lw.run_task(self.task(), Broken())
         self.assertEqual(r.verdict, "NO_CHANGE")

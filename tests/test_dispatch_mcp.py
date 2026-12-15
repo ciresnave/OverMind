@@ -524,7 +524,7 @@ class TestDispatchRecordFrom(unittest.TestCase):
 
     def test_max_tokens_used_reaches_the_ledger(self):
         """PM ask, 2026-09-19: "record the value used in the ledger" - the
-        chain is ChatResult.max_tokens -> AgentRun.max_tokens ->
+        chain is Turn.max_tokens -> AgentRun.max_tokens ->
         LaneResult.max_tokens -> DispatchRecord.max_tokens; this is the
         last link, tested with a fake LaneResult carrying a real value."""
         task = self._task()

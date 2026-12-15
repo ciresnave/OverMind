@@ -34,7 +34,7 @@ class WorkspacePlugin(Plugin):
         #: A zero-argument provider, read at CALL time: the check-policy plug-in decides at
         #: `on_session_start`, after this plug-in was built. None: the host runs the check.
         self._check_runner = check_runner
-        by_name = {s["function"]["name"]: s["function"]["parameters"] for s in schemas()}
+        by_name = {s["name"]: s["parameters"] for s in schemas()}
         tools = tuple(ToolSpec(n, by_name[n], self._effect(n)) for n in TOOL_NAMES)
         self._decl = Declaration(name=name, version=version, api_version=API_VERSION, tools=tools)
 

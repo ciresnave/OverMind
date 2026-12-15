@@ -34,8 +34,9 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
 from overmind import lanework as lw                                      # noqa: E402
-from overmind.providers import ChatResult, PROVIDERS, ProviderClient, Usage         # noqa: E402
+from overmind.providers import PROVIDERS, ProviderClient, Usage         # noqa: E402
 from overmind.quota import QuotaBook, default_path                        # noqa: E402
+from overmind.openai_chat import OpenAIChatHandler, Turn                     # noqa: E402
 
 try:
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -120,17 +121,17 @@ class Scripted:
     def __init__(self, turns):
         self.turns = list(turns)
 
-    def chat(self, messages, tools=None, max_tokens=None):
+    def turn(self, messages, tool_schemas=None, limits=None):
         if self.turns:
             return self.turns.pop(0)
-        return ChatResult(message={"role": "assistant", "content": "done"}, model="scripted",
+        return Turn(message={"role": "assistant", "content": "done"}, model="scripted",
                           provider="control", latency_s=0, usage=Usage.zero(), finish_reason="stop")
 
 
 def oracle(path: str, bad: str, good: str) -> Scripted:
     call = {"id": "o1", "type": "function", "function": {
         "name": "replace_in_file", "arguments": json.dumps({"path": path, "old": bad, "new": good})}}
-    return Scripted([ChatResult(message={"role": "assistant", "content": "", "tool_calls": [call]},
+    return Scripted([Turn(message={"role": "assistant", "content": "", "tool_calls": [call]},
                                 model="scripted", provider="control", latency_s=0,
                                 usage=Usage.zero(), finish_reason="tool_calls")])
 
@@ -165,7 +166,7 @@ def main(argv: list[str]) -> int:
                 if key in results:
                     continue
                 task = task_for(name, path, test, why, branch, prov)
-                r = lw.run_task(task, client_for(task))
+                r = lw.run_task(task, OpenAIChatHandler(client_for(task)))
                 results[key] = {"main": main_sha, "task": name, "regression": why,
                                 **json.loads(r.to_json())}
                 print(f"  {prov:11} {r.verdict:13} model={r.model} steps={r.steps} "

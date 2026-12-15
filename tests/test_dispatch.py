@@ -22,7 +22,7 @@ from overmind.dispatch import (  # noqa: E402
 from overmind.gate import (  # noqa: E402
     DenyUnlessDeclared, ForbidTools, Gate, GatedExecutor, Ledger,
 )
-from overmind.providers import ChatResult  # noqa: E402
+from overmind.openai_chat import Turn  # noqa: E402
 
 
 def note(content, **meta):
@@ -79,10 +79,10 @@ class ScriptedClient:
         self.turns = list(turns)
         self.seen = []
 
-    def chat(self, messages, tools=None, max_tokens=None, **kw):
+    def turn(self, messages, tool_schemas=None, limits=None):
         self.seen.append([dict(m) for m in messages])
         msg = self.turns.pop(0) if self.turns else {"role": "assistant", "content": "done"}
-        return ChatResult(message=dict(msg), model="scripted", provider="test", latency_s=0.0)
+        return Turn(message=dict(msg), model="scripted", provider="test", latency_s=0.0)
 
 
 def tool_turn(name, args="{}", call_id="c1"):

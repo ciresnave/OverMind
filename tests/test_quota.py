@@ -26,9 +26,15 @@ from overmind.quota import (                                          # noqa: E4
     PROVIDER_WIDE, QuotaBook, daily_limit_in, monthly_limit_in, next_month_reset,
     next_reset,
 )
+from overmind.openai_chat import Limits, OpenAIChatHandler  # noqa: E402
 
 
 _TOKEN_PATCH = None
+
+
+def chat(client, messages, **limits):
+    """One handler turn over a model client."""
+    return OpenAIChatHandler(client).turn(messages, limits=Limits(**limits))
 
 
 def setUpModule():
@@ -285,10 +291,10 @@ class TestClientUsesTheBook(unittest.TestCase):
     def test_a_daily_refusal_is_not_retried_and_not_asked_again(self):
         t = Transport({"a": [http_error(429, GOOGLE_DAY)], "b": [ok_body("from b")]})
         client = ProviderClient(provider(), opener=t, quota=self.book)
-        first = client.chat([{"role": "user", "content": "hi"}], retries_on_429=2)
+        first = chat(client, [{"role": "user", "content": "hi"}], retries_on_429=2)
         self.assertEqual(first.model, "b")
         self.assertEqual(t.calls, ["a", "b"], "no retry of a spent day")
-        client.chat([{"role": "user", "content": "hi"}])
+        chat(client, [{"role": "user", "content": "hi"}])
         self.assertEqual(t.calls, ["a", "b", "b"], "a is not asked again today")
         self.assertEqual(self.book.used("google", "a"), 1)
         self.assertEqual(self.book.used("google", "b"), 2)
@@ -297,14 +303,14 @@ class TestClientUsesTheBook(unittest.TestCase):
         """The arm that stops the book blocking on every 429."""
         t = Transport({"a": [http_error(429, GOOGLE_MINUTE), ok_body("a again")]})
         client = ProviderClient(provider(), opener=t, quota=self.book)
-        result = client.chat([{"role": "user", "content": "hi"}], retries_on_429=1)
+        result = chat(client, [{"role": "user", "content": "hi"}], retries_on_429=1)
         self.assertEqual(result.model, "a")
         self.assertEqual(t.calls, ["a", "a"])
         self.assertFalse(self.book.blocked("google", "a"))
 
     def test_without_a_book_a_daily_refusal_is_still_not_retried(self):
         t = Transport({"a": [http_error(429, GOOGLE_DAY)], "b": [ok_body()]})
-        ProviderClient(provider(), opener=t).chat([{"role": "user", "content": "hi"}],
+        chat(ProviderClient(provider(), opener=t), [{"role": "user", "content": "hi"}],
                                                   retries_on_429=2)
         self.assertEqual(t.calls, ["a", "b"])
 
@@ -327,7 +333,7 @@ class TestClientUsesTheBook(unittest.TestCase):
         self.book.record_refusal("google", "b", GOOGLE_DAY)
         client = ProviderClient(provider(models=("a", "b")), quota=self.book)
         with self.assertRaises(NoUsableModel) as ctx:
-            client.chat([{"role": "user", "content": "hi"}])
+            chat(client, [{"role": "user", "content": "hi"}])
         self.assertTrue(ctx.exception.attempts, "must not be empty")
         self.assertEqual(set(ctx.exception.attempts),
                          {("a", "daily quota spent (recorded)"),
@@ -342,7 +348,7 @@ class TestClientUsesTheBook(unittest.TestCase):
         self.assertTrue(pinned.candidates() == ["a"] and self.book.blocked("google", "a"),
                         "control: the block is really recorded under 'a'")
         with self.assertRaises(NoUsableModel):
-            pinned.chat([{"role": "user", "content": "hi"}])
+            chat(pinned, [{"role": "user", "content": "hi"}])
 
     def test_a_pinned_model_that_is_spent_is_not_asked(self):
         """A pinned model skips the candidate filter, so this is the only path
@@ -351,7 +357,7 @@ class TestClientUsesTheBook(unittest.TestCase):
         t = Transport({"a": [ok_body()]})
         client = ProviderClient(provider(), opener=t, quota=self.book, model="a")
         with self.assertRaises(NoUsableModel) as ctx:
-            client.chat([{"role": "user", "content": "hi"}])
+            chat(client, [{"role": "user", "content": "hi"}])
         self.assertEqual(t.calls, [])
         self.assertEqual(ctx.exception.attempts, [("a", "daily quota spent (recorded)")])
 
@@ -359,7 +365,7 @@ class TestClientUsesTheBook(unittest.TestCase):
         self.book.record_refusal("google", "a", GOOGLE_DAY)
         self.now[0] = utc(2026, 9, 18, 7)
         t = Transport({"a": [ok_body()]})
-        result = ProviderClient(provider(), opener=t, quota=self.book).chat(
+        result = chat(ProviderClient(provider(), opener=t, quota=self.book), 
             [{"role": "user", "content": "hi"}])
         self.assertEqual(result.model, "a")
 
@@ -370,7 +376,7 @@ class TestClientUsesTheBook(unittest.TestCase):
         t = Transport({"a": [http_error(402, HF_MONTHLY)], "b": [ok_body("from b")]})
         client = ProviderClient(provider("huggingface"), opener=t, quota=self.book)
         with self.assertRaises(NoUsableModel) as ctx:
-            client.chat([{"role": "user", "content": "hi"}])
+            chat(client, [{"role": "user", "content": "hi"}])
         self.assertEqual(t.calls, ["a"], "model b must never be asked this call")
         self.assertEqual(ctx.exception.attempts, [("a", "monthly quota spent")])
         self.assertTrue(self.book.provider_blocked("huggingface"))
@@ -380,21 +386,21 @@ class TestClientUsesTheBook(unittest.TestCase):
         t = Transport({"c": [ok_body()]})
         client = ProviderClient(provider("huggingface", ("c",)), opener=t, quota=self.book)
         with self.assertRaises(NoUsableModel) as ctx:
-            client.chat([{"role": "user", "content": "hi"}])
+            chat(client, [{"role": "user", "content": "hi"}])
         self.assertEqual(t.calls, [])
         self.assertEqual(ctx.exception.attempts, [("c", "monthly quota spent (recorded)")])
 
     def test_without_a_book_a_402_still_stops_the_loop(self):
         t = Transport({"a": [http_error(402, HF_MONTHLY)], "b": [ok_body()]})
         with self.assertRaises(NoUsableModel) as ctx:
-            ProviderClient(provider("huggingface"), opener=t).chat(
+            chat(ProviderClient(provider("huggingface"), opener=t), 
                 [{"role": "user", "content": "hi"}])
         self.assertEqual(t.calls, ["a"], "model b must never be asked without a book either")
 
     def test_an_unrelated_402_still_fails_over_to_the_next_model(self):
         """Control: not every 402 is a monthly-credit refusal."""
         t = Transport({"a": [http_error(402, UNRELATED_402)], "b": [ok_body("from b")]})
-        result = ProviderClient(provider("huggingface"), opener=t, quota=self.book).chat(
+        result = chat(ProviderClient(provider("huggingface"), opener=t, quota=self.book), 
             [{"role": "user", "content": "hi"}])
         self.assertEqual(result.model, "b")
         self.assertFalse(self.book.provider_blocked("huggingface"))
@@ -411,9 +417,9 @@ class TestRouting(unittest.TestCase):
         routed = RoutedClient([
             ProviderClient(provider("google", ("a", "b")), opener=g, quota=self.book),
             ProviderClient(provider("openrouter", ("x",)), opener=o, quota=self.book)])
-        result = routed.chat([{"role": "user", "content": "hi"}])
+        result = chat(routed, [{"role": "user", "content": "hi"}])
         self.assertEqual((result.provider, result.model), ("openrouter", "x"))
-        routed.chat([{"role": "user", "content": "hi"}])
+        chat(routed, [{"role": "user", "content": "hi"}])
         self.assertEqual(g.calls, ["a", "b"], "google is not asked again today")
 
     def test_every_provider_failing_reports_every_reason(self):
@@ -423,7 +429,7 @@ class TestRouting(unittest.TestCase):
             ProviderClient(provider("google", ("a",)), opener=g, quota=self.book),
             ProviderClient(provider("openrouter", ("x",)), opener=o, quota=self.book)])
         with self.assertRaises(NoUsableModel) as ctx:
-            routed.chat([{"role": "user", "content": "hi"}])
+            chat(routed, [{"role": "user", "content": "hi"}])
         self.assertEqual(ctx.exception.provider, "google+openrouter")
         reasons = dict(ctx.exception.attempts)
         self.assertEqual(reasons["google/a"], "daily quota spent")
@@ -435,9 +441,9 @@ class TestRouting(unittest.TestCase):
         routed = RoutedClient([
             ProviderClient(provider("huggingface", ("a",)), opener=h, quota=self.book),
             ProviderClient(provider("mistral", ("c",)), opener=m, quota=self.book)])
-        result = routed.chat([{"role": "user", "content": "hi"}])
+        result = chat(routed, [{"role": "user", "content": "hi"}])
         self.assertEqual((result.provider, result.model), ("mistral", "c"))
-        routed.chat([{"role": "user", "content": "hi"}])
+        chat(routed, [{"role": "user", "content": "hi"}])
         self.assertEqual(h.calls, ["a"], "huggingface is not asked again this month")
 
     def test_a_misconfigured_provider_is_skipped_not_fatal(self):
@@ -447,7 +453,7 @@ class TestRouting(unittest.TestCase):
         o = Transport({"x": [ok_body()]})
         routed = RoutedClient([ProviderClient(broken),
                                ProviderClient(provider("openrouter", ("x",)), opener=o)])
-        self.assertEqual(routed.chat([{"role": "user", "content": "hi"}]).provider, "openrouter")
+        self.assertEqual(chat(routed, [{"role": "user", "content": "hi"}]).provider, "openrouter")
 
     def test_an_empty_route_is_refused(self):
         with self.assertRaises(ValueError):

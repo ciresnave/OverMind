@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased (CI only: SUP-016 migration, `.github/spdx_gate.py` retired, coderipper 0.52.7; spec lines corrected; version allocated by pm-assist)
+## 0.16.1 (CI only: SUP-016 migration, `.github/spdx_gate.py` retired, coderipper 0.52.7; spec lines corrected; 2026-12-19; allocated by pm-assist)
 
 - Deleted `.github/spdx_gate.py` and its `ci.yml` steps; the `spdx` job now runs only `coderipper check SUP-016 --deny medium`. `.coderipper.toml` `copyright_expected` loses `spdx_gate.py`. `ARCHITECTURE-LAYERS-SPEC.md` no longer says the gate stays (§4 table, §5).
 - No Cargo lockfile here, so the serde/serde_json lock refresh has nothing to refresh in this repo (`probe/package-lock.json` is npm).

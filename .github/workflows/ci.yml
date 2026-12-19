@@ -29,15 +29,8 @@ jobs:
   # toolchain step dies first - a job that fails early asserts nothing about the
   # steps below it while its name goes on claiming otherwise.
   #
-  # Verified against the DEFECT rather than the fix, in THREE arms:
-  #
-  #   a tracked .py file with no header             -> exit 1, names it
-  #   a file carrying another party's licence notice -> exit 1, names it
-  #   git absent, so the survey CANNOT RUN          -> exit 1, says which
-  #
-  # The third is the one that was broken when this gate first shipped elsewhere:
-  # it returned an empty list, which is the PASS condition, so a survey that
-  # could not run was indistinguishable from a clean tree.
+  # Gate: coderipper SUP-016 (the hand-written spdx_gate.py and its three-arm
+  # self-test were retired with the migration; coderipper carries its own).
   spdx:
     name: Every source file declares the licence
     runs-on: ubuntu-latest

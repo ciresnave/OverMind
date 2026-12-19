@@ -328,7 +328,7 @@ Layer key: **O** orchestrator, **H** harness, **P** harness plug-in, **D** handl
 | `tests/` | Split along the modules above. `test_gate_fleet.py` and `test_spdx.py` go with tools (below). `test_desktop_grade.py` and `test_paper_summaries.py` go with the probe home. |
 | `crates/lane-restart`, `crates/user-request`, `crates/with-secret` | **S**: §5 |
 | `tools/spdx.py`, `tools/preflight.py`, `tools/gate_fleet.py`, `.github/workflows/gate-fleet.yml` | **S**: portfolio licence tooling. gate-fleet already compares the copies of `spdx_gate.py` across four repos. |
-| `.github/spdx_gate.py` | **stays**: it is OverMind's own deployment of the licence gate, run by ci.yml's `spdx` job (ci.yml:41-52) and checked by the fleet as one of its four copies. Only the tooling that manages the copies moves. |
+| `.github/spdx_gate.py` | **retired** (SUP-016 migration, 0.16.1): replaced by coderipper's SUP-016 per-file gate, run by ci.yml's `spdx` job. Only the tooling that managed the copies moved. |
 | `probe/` (34 files), `research/`, `MEASUREMENTS.md` | **S**: a measurements home. ⚠️ Six probes import `overmind` (daily_limits, free_capacity, ledger_context, local_throughput, p1_bench, paper_summaries), so they cannot leave before §8 Q4 is settled. `probe/desktop_grade.py` also runs through the installed `with-secret.exe`, so the measurements home depends on that binary at runtime. |
 | `examples/` (5) | **H**/**O** documentation; they move with whatever they demonstrate |
 | `RESTART-TOOL-DESIGN.md`, `USER-REPO-APP-FOLDERS-SPEC.md` | with lane-restart |
@@ -389,7 +389,7 @@ Layer key: **O** orchestrator, **H** harness, **P** harness plug-in, **D** handl
 | lane-state facts: `facts`, `state`, `paths`, the `lane_state_writer` items agentlife copied, and `SESSION_IDENTITY_ENV_VARS` | a small crate, **`lane-state`**, that lives **with lane-restart** (same repo, same version) and is published from there | with-secret and agentlife both need it. Publishing it ends both of agentlife's copies and with-secret's path dependency on lane-restart. |
 | lane-restart (its `relaunch` module moved into the library) | **agentlife**, or its own repo | agentlife's README says it "absorbs and supersedes OverMind's lane-restart over time" (agentlife README.md, *Intended scope*). |
 | user-request + with-secret | **one repo** (for example `consent`): asking a person, and the secrets that need asking | They are installed together, and with-secret calls user-request's store. One repo means one version number. |
-| licence tooling (`tools/` and gate-fleet; **not** OverMind's own `.github/spdx_gate.py`, which stays, §4) | a portfolio tooling repo | not OverMind's job |
+| licence tooling (`tools/` and gate-fleet; OverMind's own `.github/spdx_gate.py` is retired, §4) | a portfolio tooling repo | not OverMind's job |
 | probes, research, MEASUREMENTS.md | a measurements repo | evidence, not product |
 
 ### 5.3 Rules every move follows (CLAUDE.md §9; CIRESNAVE-EXPECTATIONS §6.4a, §6.5, §6.6, §6.8)

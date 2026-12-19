@@ -29,42 +29,28 @@ jobs:
   # toolchain step dies first - a job that fails early asserts nothing about the
   # steps below it while its name goes on claiming otherwise.
   #
-  # Verified against the DEFECT rather than the fix, in THREE arms:
-  #
-  #   a tracked .py file with no header             -> exit 1, names it
-  #   a file carrying another party's licence notice -> exit 1, names it
-  #   git absent, so the survey CANNOT RUN          -> exit 1, says which
-  #
-  # The third is the one that was broken when this gate first shipped elsewhere:
-  # it returned an empty list, which is the PASS condition, so a survey that
-  # could not run was indistinguishable from a clean tree.
+  # Gate: coderipper SUP-016 (the hand-written spdx_gate.py and its three-arm
+  # self-test were retired with the migration; coderipper carries its own).
   spdx:
     name: Every source file declares the licence
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # The gate's own controls run FIRST. A checker nobody has watched fail is
-      # a checker nobody has evidence works.
-      - name: Self-test the SPDX gate
-        run: python3 .github/spdx_gate.py --self-test
-      - name: Every tracked source file declares the licence
-        run: python3 .github/spdx_gate.py
-      # SUP-016 (coderipper 0.48.1 from crates.io; config in .coderipper.toml) is the per-file gate to
-      # come; spdx_gate.py above stays, self-tested, until the fleet job retires. Hosted install: the
-      # first compile is minutes, so cache the install root.
-      - name: Cache coderipper 0.48.1
+      # SUP-016 (coderipper 0.52.7 from crates.io; config in .coderipper.toml) is the per-file licence gate.
+      # Hosted install: the first compile is minutes, so cache the install root.
+      - name: Cache coderipper 0.52.7
         id: cr-cache
         uses: actions/cache@v4
         with:
-          path: ~/coderipper-0.48.1
-          key: coderipper-0.48.1-${{ runner.os }}
-      - name: Install coderipper 0.48.1
+          path: ~/coderipper-0.52.7
+          key: coderipper-0.52.7-${{ runner.os }}
+      - name: Install coderipper 0.52.7
         if: steps.cr-cache.outputs.cache-hit != 'true'
-        run: RUSTC_WRAPPER= cargo install coderipper --version 0.48.1 --locked --root ~/coderipper-0.48.1
+        run: RUSTC_WRAPPER= cargo install coderipper --version 0.52.7 --locked --root ~/coderipper-0.52.7
       - name: Every tracked source file declares the licence (SUP-016)
         # --deny medium: a headerless file is Medium/High and fails.
-        run: ~/coderipper-0.48.1/bin/coderipper check SUP-016 --project . --deny medium
+        run: ~/coderipper-0.52.7/bin/coderipper check SUP-016 --project . --deny medium
 
   tests:
     name: tests (${{ matrix.os }}, py${{ matrix.python }})
